@@ -13,12 +13,12 @@ Componentes, responsabilidades, límites, tecnologías y flujo de datos. Todo ca
 | Componente | Hace | No hace |
 |---|---|---|
 | **Motor Go** | Estado del mundo, reglas de simulación, entidades, transiciones, acontecimientos, API HTTP | Render/UI; no depende de código frontend |
-| **TypeScript** | Validación de config, generación del plano y ensamblaje (ver decisión abierta 1), orquestación del visor, comunicación con la API | Reglas de simulación |
+| **TypeScript** | Ensamblaje visual del plano recibido del motor ([ADR-0006](./decisions/0006-generacion-en-motor.md)), orquestación del visor, comunicación con la API | Reglas de simulación; generación del plano |
 | **Vue/Nuxt** | Páginas, componentes UI, controles, ciclo de vida en cliente | Lógica 3D (Three.js vive en cliente) |
 | **Three.js** | Escena, cámara, iluminación, materiales, actualización visual del estado | Decidir qué sucede en el mundo |
 | **Blender** | Autoría de assets modulares ([3D-ASSETS.md](./3D-ASSETS.md)) | Todo lo demás en la aplicación |
 
-Límites duros: Three.js solo se inicializa en cliente (Nuxt puede renderizar en servidor); mover la generación procedural entre Go y TypeScript exige decisión documentada (ADR).
+Límites duros: Three.js solo se inicializa en cliente (Nuxt puede renderizar en servidor); la generación procedural vive en el motor ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
 
 ## Tecnologías (lista canónica)
 
@@ -32,7 +32,7 @@ Sin dependencias nuevas sin justificación ([AGENTS.md](../AGENTS.md) §3, §11)
 
 ## Flujo de datos
 
-**Generación** (creación/regeneración): config validada + semilla → generador del plano → edificio estructurado (habitaciones, conexiones, ensamblaje, objetos) → escena Three.js. Pipeline y validaciones: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). La sincronización con el estado del mundo creado en el backend es una decisión abierta (punto 1).
+**Generación** (creación/regeneración): config validada + semilla → generador del plano → edificio estructurado (habitaciones, conexiones, ensamblaje, objetos) → escena Three.js. Pipeline y validaciones: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). El motor genera el plano y lo devuelve como JSON; el frontend solo lo ensambla ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
 
 **Simulación** (bucle): petición de tick o acción sobre entidad → Go valida y avanza Δt → nuevo estado + acontecimientos → el frontend los refleja (agua, indicadores, materiales) sin recalcular reglas. Contrato: [API.md](./API.md); reglas del motor: [SIMULATION.md](./SIMULATION.md).
 
@@ -40,7 +40,7 @@ Regla transversal: la simulación es **independiente del framerate y de la cáma
 
 ## Decisiones abiertas (no resolver por silencio)
 
-1. **Ubicación de la generación:** TypeScript (asignación provisional) o Go — afecta a quién produce el plano y cómo se sincroniza con el mundo generado por `POST /api/world/generate` ([API.md](./API.md)). Resolución con ADR.
+1. **Ubicación de la generación:** ✅ resuelta 2026-10-31 — generación en el motor: [ADR-0006](./decisions/0006-generacion-en-motor.md).
 2. **WebSockets vs polling** de actualizaciones frecuentes — no en el MVP sin necesidad demostrada.
 3. **Persistencia de mundos** (guardar/cargar, snapshots → SQLite).
 4. **Exportación a formatos adicionales.**
@@ -52,4 +52,4 @@ Estas decisiones no bloquean el prototipo funcional ([ROADMAP.md](./ROADMAP.md))
 
 `docs/` documentación (comandos de ejecución: [DEVELOPMENT.md](./DEVELOPMENT.md)) · `assets/` fuentes y modelos (`blender/`, `models/`) · `engine/` Go (`cmd/umbra`, `internal/{world,simulation,events,api}`, `configs/`) · `web/` Nuxt (`app/`, `public/models/`) · `justfile` recetas de desarrollo (`just --list`). Sin crear paquetes vacíos "para completar el árbol": cada directorio aparece cuando tenga contenido real.
 
-Motor Go ([ADR-0002](./decisions/0002-engine-package-layout.md)): estado en `world` (habitaciones **y entidades**), reglas en `simulation`, acontecimientos en `events`, HTTP en `api`. Dirección de dependencias: `api → simulation → world`; `world` nunca importa `simulation`; las entidades referencian por ID, no por punteros. Sin paquetes `entities/` ni `generation/` en el arranque: se crearán con ADR si el estado del código lo justifica (`generation/` enlaza con la decisión abierta 1).
+Motor Go ([ADR-0002](./decisions/0002-engine-package-layout.md)): estado en `world` (habitaciones **y entidades**), reglas en `simulation`, acontecimientos en `events`, HTTP en `api`. Dirección de dependencias: `api → simulation → world`; `world` nunca importa `simulation`; las entidades referencian por ID, no por punteros. Sin paquetes `entities/` ni `entities` derivados en el arranque: se crearán con ADR si el estado del código lo justifica (`generator/` nace con [ADR-0006](./decisions/0006-generacion-en-motor.md) como primer paso de la Fase 3).

@@ -15,6 +15,7 @@ Decisiones registradas:
 - [ADR-0003 — Convenciones de assets: unidad, ejes, pivotes y dimensiones](./0003-asset-conventions.md) — Aceptada.
 - [ADR-0004 — Autoría de assets: generadores paramétricos por script](./0004-script-generated-assets.md) — Aceptada.
 - [ADR-0005 — Materiales: sets CC0 compartidos por nombre de material](./0005-materiales-cc0-por-nombre.md) — Aceptada.
+- [ADR-0006 — La generación procedural vive en el motor (Go)](./0006-generacion-en-motor.md) — Aceptada.
 
 ## Reglas
 

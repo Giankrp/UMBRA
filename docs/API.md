@@ -2,7 +2,7 @@
 
 ## Propósito y alcance
 
-Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: BORRADOR — implementado hasta ahora solo `GET /api/health`; el resto no está implementado.** Los esquemas exactos se fijarán antes de cada integración y este documento se actualizará entonces. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
+Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: BORRADOR — implementado hasta ahora solo `GET /api/health`; el contrato de `POST /api/world/generate` queda definido abajo (implementación en la Fase 3, micro-pasos).** Los esquemas de los demás endpoints se fijarán antes de cada integración y este documento se actualizará entonces. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
 
 ## General
 
@@ -23,6 +23,59 @@ Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, erro
 
 Pueden simplificarse si el primer prototipo necesita menos. Toda adición/cambio se refleja **antes** en este documento ([AGENTS.md](../AGENTS.md) §8).
 
+## POST `/api/world/generate` — contrato del plano v0
+
+Genera una instalación nueva y **reemplaza el mundo activo** (único en el MVP). Determinista: misma config + misma semilla + misma versión del generador → plano idéntico ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
+
+**Solicitud** — `Content-Type: application/json`. Todos los campos opcionales toman su defecto si se omiten:
+
+| Campo | Tipo | Rango | Defecto | Significado |
+|---|---|---|---|---|
+| `semilla` | entero | ≥ 0 | obligatorio | Semilla del PRNG determinista |
+| `tipoInstalacion` | string | `"industrial"` (MVP) | `"industrial"` | Tipo de instalación |
+| `numHabitaciones` | entero | 1–16 | obligatorio | Nº de habitaciones a generar |
+| `tamanioHabitaciones` | string | `"pequeno" \| "medio" \| "grande"` | `"medio"` | Rango de tamaños sobre la retícula de 4 m |
+| `edad` | número | 0–100 | 0 | Años de la instalación |
+| `deterioro` | número | 0–1 | 0 | Deterioro objetivo (machaca materiales/tinte vía PRNG) |
+| `humedad` | número | 0–1 | 0 | Humedad objetivo (prob. de manchas, condensación) |
+| `inundacionInicial` | número | 0–1 | 0 | Nivel de agua inicial normalizado |
+
+Un campo fuera de rango o mal tipado → `400` con el formato de errores de abajo (`code: "CONFIG_INVALIDA"`).
+
+**Respuesta 200** — el plano v0 (claves en español, la convención del visor):
+
+```json
+{
+  "versionGenerador": "v0",
+  "config": { "semilla": 12345, "numHabitaciones": 2, "deterioro": 0.65, "...": "normalizada" },
+  "habitaciones": [
+    { "id": "h1", "tipo": "almacen", "bbox": [0, 0, 4, 4] },
+    { "id": "h2", "tipo": "sala-maquinas", "bbox": [4, 0, 4, 4] }
+  ],
+  "colocaciones": [
+    { "modulo": "floor",         "habitacion": "h1", "posicion": [0.0, 0.0, 0.0],  "yaw": 0,        "material": "concrete-rough", "tinte": [1.02, 1.0, 0.98] },
+    { "modulo": "wall-straight", "habitacion": "h1", "posicion": [-2.1, 0, 0],     "yaw": 1.570796, "material": "concrete-rough", "tinte": [0.9, 0.87, 0.84] },
+    { "modulo": "corner-outer",  "habitacion": "h1", "posicion": [-2.1, 0, -2.1],  "yaw": 0,        "material": "concrete-rough", "tinte": [0.88, 0.88, 0.88] }
+  ],
+  "entidades": []
+}
+```
+
+- `bbox` de habitación: `[x0, z0, w, d]` en metros, esquina en la retícula de 4 m ([PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
+- `posicion` de colocación: `[x, y, z]` metros — pivotes de módulo: [ADR-0003](./decisions/0003-asset-conventions.md).
+- `yaw`: radianes (giro alrededor de Y).
+- `material`: nombre del set CC0 (compartido por nombre, [ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md)); puede omitirse si el módulo no lleva.
+- `tinte`: `[r, g, b]` multiplicador RGB 0.5–1.5 (números del PRNG según deterioro/edad); opcional.
+- `entidades`: lista de entidades (pasos 6 del pipeline; **v0 puede devolverla vacía** hasta implementar maquinaria — esquema detalle cuando toque).
+
+**Errores** — `400` config inválida (con `campo` señalado), `405` método no permitido, `500` fallo del generador (no debería ocurrir; el motor responde el formato canónico):
+
+```json
+{ "error": { "code": "CONFIG_INVALIDA", "message": "deterioro debe estar entre 0 y 1", "campo": "deterioro" } }
+```
+
+**Concurrencia:** la generación reemplaza el mundo activo; dos `generate` concurrentes se ejecutan ordenados (mecanismo por decidir al implementar — regla general de arriba).
+
 ## Obligaciones del contrato
 
 Esquemas de solicitud/respuesta y tipos de datos · campos obligatorios vs opcionales · límites numéricos (p. ej., dt positivo y acotado) · códigos HTTP · formato de errores · comportamiento ante identificadores inexistentes · reglas de concurrencia · semántica temporal (`tick` avanza segundos **simulados**, no de reloj).
@@ -42,7 +95,7 @@ Formato de errores (orientativo; la lista canónica de códigos se definirá con
 
 ## Uso por el frontend
 
-- `generate` / `reset` → reconstrucción del estado del mundo + del plano visual (sincronización: decisión abierta 1 de [ARCHITECTURE.md](./ARCHITECTURE.md)).
+- `generate` / `reset` → el motor devuelve el **plano** y el frontend lo ensambla — la sincronización plano/mundo ya no existe como problema: ambos nacen del mismo generador ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
 - `tick` / acciones → el frontend recibe estado + acontecimientos y actualiza lo visual sin recalcular reglas ([ADR-0001](./decisions/0001-go-authoritative-simulation.md)).
 - `GET /api/world` → única fuente para paneles de sistemas, agua, estados de entidades e historial.
 

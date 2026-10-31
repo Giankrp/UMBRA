@@ -4,7 +4,7 @@
 
 Cómo se transforma configuración + semilla en una instalación válida, conectada y visualmente coherente: contrato de configuración, pipeline, catálogo de módulos, reproducibilidad y validación. No cubre el estado simulado ni las reglas del motor ([SIMULATION.md](./SIMULATION.md)) ni la autoría/modelado de las piezas ([3D-ASSETS.md](./3D-ASSETS.md)).
 
-**Ubicación de la generación:** provisionalmente en TypeScript ([ARCHITECTURE.md](./ARCHITECTURE.md), decisión abierta 1). Migrarla a Go exigirá ADR documentado.
+**Ubicación de la generación: en el motor Go** ([ADR-0006](./decisions/0006-generacion-en-motor.md) — Aceptada 2026-10-31). TypeScript quedó reducido a ensamblar el plano recibido.
 
 ## Enfoque
 
@@ -79,5 +79,5 @@ Si el resultado es inválido: corregir, regenerar con límite de intentos o devo
 
 ## Puntos abiertos
 
-- Sincronización entre el plano visual y el estado del mundo que crea `POST /api/world/generate` — ligada a la decisión abierta 1 de [ARCHITECTURE.md](./ARCHITECTURE.md).
+- ~~Sincronización entre el plano visual y el estado del mundo~~ — **resuelto** por [ADR-0006](./decisions/0006-generacion-en-motor.md): ambos nacen del mismo generador en el motor; el frontend solo ensambla.
 - La evolución posterior del deterioro pertenece a la simulación ([SIMULATION.md](./SIMULATION.md)); aquí solo se fija su estado inicial.
