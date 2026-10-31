@@ -1,0 +1,19 @@
+# Dependencias
+web/node_modules/
+
+# Build de Nuxt
+web/.nuxt/
+web/.output/
+
+# Binario compilado del motor
+engine/bin/
+
+# Python
+__pycache__/
+*.pyc
+
+# Respaldo automático de Blender (los .blend fuentes sí se versionan)
+assets/blender/*.blend1
+
+# Sistema
+.DS_Store

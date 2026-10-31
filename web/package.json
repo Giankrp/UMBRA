@@ -1,0 +1,26 @@
+{
+  "name": "web",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "lint": "oxlint app nuxt.config.ts",
+    "fmt": "oxfmt --write app nuxt.config.ts",
+    "fmt:check": "oxfmt --check app nuxt.config.ts",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "nuxt": "^4.6.2",
+    "three": "^0.186.1",
+    "vue": "^3.5.44",
+    "vue-router": "^5.4.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.186.0",
+    "oxfmt": "^0.74.0",
+    "oxlint": "^1.89.0"
+  }
+}

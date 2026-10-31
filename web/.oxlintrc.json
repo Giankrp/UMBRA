@@ -1,0 +1,23 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "categories": {
+    "correctness": "deny",
+    "suspicious": "deny",
+    "perf": "deny",
+    "style": "warn"
+  },
+  "rules": {
+    "eslint/no-magic-numbers": "allow",
+    "eslint/one-var": "allow",
+    "eslint/id-length": "allow",
+    "eslint/curly": "allow",
+    "eslint/capitalized-comments": "allow",
+    "eslint/no-ternary": "allow",
+    "eslint/max-statements": "allow",
+    "unicorn/numeric-separators-style": "allow",
+    "unicorn/number-literal-case": "allow",
+    "unicorn/no-null": "allow",
+    "unicorn/no-zero-fractions": "allow",
+    "unicorn/filename-case": "allow"
+  }
+}

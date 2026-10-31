@@ -1,0 +1,83 @@
+# PROCEDURAL-GENERATION — UMBRA
+
+## Propósito y alcance
+
+Cómo se transforma configuración + semilla en una instalación válida, conectada y visualmente coherente: contrato de configuración, pipeline, catálogo de módulos, reproducibilidad y validación. No cubre el estado simulado ni las reglas del motor ([SIMULATION.md](./SIMULATION.md)) ni la autoría/modelado de las piezas ([3D-ASSETS.md](./3D-ASSETS.md)).
+
+**Ubicación de la generación:** provisionalmente en TypeScript ([ARCHITECTURE.md](./ARCHITECTURE.md), decisión abierta 1). Migrarla a Go exigirá ADR documentado.
+
+## Enfoque
+
+**Grafo de habitaciones sobre cuadrícula:** cada habitación es un nodo y cada puerta/arista una conexión; se asignan posiciones evitando solapamientos y conexiones imposibles. El objetivo son escenarios **válidos y coherentes, no edificios completamente arbitrarios**.
+
+Tipos de habitación MVP: sala de máquinas · almacén · sala eléctrica · sala de bombas · pasillo · habitación genérica.
+
+## Contrato de configuración — PROVISIONAL v0 (no implementado)
+
+```json
+{
+  "seed": 12345,
+  "facilityType": "industrial",
+  "roomCount": 6,
+  "roomSize": "medium",
+  "age": 40,
+  "deterioration": 0.65,
+  "humidity": 0.8,
+  "initialFlooding": 0.1
+}
+```
+
+Todos los parámetros se **validan y normalizan antes de generar**: nada fuera de rango y no se confía jamás en que el frontend envíe datos válidos (principio de validación en límites: [AGENTS.md](../AGENTS.md)).
+
+## Pipeline (8 pasos)
+
+1. **Grafo** de habitaciones (nodos = habitaciones, aristas = conexiones).
+2. **Posiciones**, evitando solapamientos y conexiones imposibles.
+3. **Dimensiones** compatibles con los módulos arquitectónicos disponibles.
+4. **Conexiones** con puertas/aperturas donde dos habitaciones conectadas se encuentren.
+5. **Ensamblaje** de módulos: suelos, paredes, techos, puertas, estructura.
+6. **Objetos**: entidades y decoración según el tipo de habitación.
+7. **Deterioro inicial**: condiciones de partida de humedad, daños y efectos.
+8. **Resultado**: plano estructurado que el ensamblador convierte en escena Three.js.
+
+## Catálogo de módulos (canónico)
+
+| Categoría | Piezas |
+|---|---|
+| Arquitectura | suelo, pared recta, esquina interior, esquina exterior, pared con puerta, pared con ventana, techo, marco de puerta, tramo de pasillo |
+| Infraestructura | tubería recta, codo, válvula, conducto, cableado visible, cuadro eléctrico, depósito |
+| Maquinaria | generador, bomba de agua, armario eléctrico, ventilador industrial |
+| Deterioro | manchas de humedad, materiales oxidados, hormigón agrietado, escombros, vegetación, charcos |
+
+No hace falta tenerlas todas antes de programar: el primer escenario puede usar primitivas geométricas (conjunto mínimo exigible: [3D-ASSETS.md](./3D-ASSETS.md)).
+
+### Convención de ensamblaje sobre la retícula
+
+Los módulos arquitectónicos se **derivan** de la huella de cada habitación (retícula de 4 m) con estas reglas — el colocador nunca aplica offsets ni escalas por pieza ([ADR-0003](./decisions/0003-asset-conventions.md)):
+
+- **Interior enrasado a la retícula:** la huella útil queda exactamente entre las líneas de retícula; el suelo (`floor`) cubre esa huella completa, con pivote en el centro de su cara superior (top en y=0).
+- **Muros apoyados hacia fuera:** la cara interior de cada muro queda sobre la línea del borde y el muro ocupa 0,2 m hacia fuera. Posición del muro = punto medio del borde + 0,1 m en la normal exterior; yaw según la orientación del borde.
+- **Poste en cada vértice con muro:** `corner-outer` (0,2 × 0,2 × 4 m) ocupa el cuadrado exterior del vértice: posición = vértice + (0,1, 0,1) en las direcciones exteriores. Tilta con los muros adyacentes a tope, sin caras coplanares (cero z-fighting).
+- **Puertas:** `wall-door` mantiene su losa centrada en el plano del borde (cara interior enrasada igual que un muro recto) y el marco de acero sobresale 0,06 m a cada lado — el paso visible en los encuentros con postes y muros rectos es esperado.
+
+Validado en la Fase 2 con la habitación 4 × 4 completa en el visor (planta ortográfica con corte + vista angular).
+
+## Reproducibilidad
+
+Config + semilla + versión del generador iguales → resultado lógico idéntico:
+
+- PRNG con semilla explícita para toda decisión aleatoria; sin estado aleatorio global.
+- Sin decisiones basadas en el orden de iteración de mapas.
+- Algoritmo estable dentro de cada versión; entre versiones los resultados pueden cambiar legítimamente (contrato por versión).
+- Registrar la versión del generador cuando exista persistencia de mundos (futuro).
+
+## Validación del resultado (invariantes mínimos)
+
+Sin habitaciones/IDs duplicados · sin posiciones incompatibles · conexiones hacia habitaciones existentes · puertas ↔ conexiones válidas · punto de inicio accesible · habitaciones principales alcanzables · IDs de entidad únicos · objetos dentro de sus límites permitidos.
+
+Si el resultado es inválido: corregir, regenerar con límite de intentos o devolver un error comprensible. **Nunca bucle infinito** persiguiendo el edificio perfecto.
+
+## Puntos abiertos
+
+- Sincronización entre el plano visual y el estado del mundo que crea `POST /api/world/generate` — ligada a la decisión abierta 1 de [ARCHITECTURE.md](./ARCHITECTURE.md).
+- La evolución posterior del deterioro pertenece a la simulación ([SIMULATION.md](./SIMULATION.md)); aquí solo se fija su estado inicial.
