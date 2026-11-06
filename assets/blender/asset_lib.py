@@ -9,6 +9,7 @@ llama a `exportar()` + `verificar()`; `export_glb.py` reutiliza esta librería
 para `.blend` editados a mano en la GUI.
 """
 import json
+import math
 import os
 import sys
 
@@ -55,8 +56,12 @@ def srgb_a_linear(hex_srgb):
     return [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
 
 
-def material_pbr(nombre, hex_srgb, rugosidad=0.9, metalico=0.0):
-    """Material PBR (Principled BSDF → mapeo directo a factores glTF, ADR-0003)."""
+def material_pbr(nombre, hex_srgb, rugosidad=0.9, metalico=0.0, emision_hex=None, emision_fuerza=1.0):
+    """Material PBR (Principled BSDF → mapeo directo a factores glTF, ADR-0003).
+
+    `emision_hex` (opcional) activa Emission Color/Strength — permitido solo
+    para pantallas e indicadores (ADR-0003: sin luces embebidas en assets).
+    """
     material = bpy.data.materials.new(nombre)
     bsdf = material.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*srgb_a_linear(hex_srgb), 1.0)
@@ -65,6 +70,9 @@ def material_pbr(nombre, hex_srgb, rugosidad=0.9, metalico=0.0):
     # Color de viewport: los renders de verificación en Workbench (modo
     # MATERIAL) leen esto, no el Base Color del BSDF — sin él todo se ve gris.
     material.diffuse_color = (*srgb_a_linear(hex_srgb), 1.0)
+    if emision_hex is not None:
+        bsdf.inputs["Emission Color"].default_value = (*srgb_a_linear(emision_hex), 1.0)
+        bsdf.inputs["Emission Strength"].default_value = emision_fuerza
     return material
 
 
@@ -82,6 +90,73 @@ def caja(bm, pmin, pmax, indice_material=0):
     capa_uv = bm.loops.layers.uv.verify()  # fallaba en silencio sin esto:
     # GLB sin TEXCOORD_0 → el visor muestreaba un único texel (superficie plana)
     for vertice in creada["verts"]:
+        for cara in vertice.link_faces:
+            cara.material_index = indice_material
+            normal = cara.normal
+            for bucle in cara.loops:
+                co = bucle.vert.co
+                if abs(normal.x) >= abs(normal.y) and abs(normal.x) >= abs(normal.z):
+                    bucle[capa_uv].uv = (co.z, co.y)
+                elif abs(normal.y) >= abs(normal.z):
+                    bucle[capa_uv].uv = (co.x, co.z)
+                else:
+                    bucle[capa_uv].uv = (co.x, co.y)
+
+
+def cilindro(bm, base, radio, alto, indice_material=0, segmentos=24, eje="z"):
+    """Cilindro de eje `eje` ("x"|"y"|"z") desde `base` hasta base+eje·alto.
+    `base` = centro de la cara inferior EN EL SENTIDO del eje (metros).
+    UVs coherentes: lateral θ·radio (plano perpendicular al eje) y distancia
+    axial desde la base; tapa eje Z: proyección plana XY (como `caja`).
+    """
+    if eje == "z":
+        centro = (base[0], base[1], base[2] + alto / 2)
+        rotacion = None
+    elif eje == "y":
+        centro = (base[0], base[1] + alto / 2, base[2])
+        rotacion = mathutils.Euler((math.pi / 2, 0, 0))
+    elif eje == "x":
+        centro = (base[0] + alto / 2, base[1], base[2])
+        rotacion = mathutils.Euler((0, math.pi / 2, 0))
+    else:
+        al.fallo(f"cilindro: eje desconocido {eje!r} (usa 'x', 'y' o 'z')")
+
+    creado = bmesh.ops.create_cone(
+        bm, cap_ends=True, cap_tris=False, segments=segmentos,
+        radius1=radio, radius2=radio, depth=alto,
+        matrix=mathutils.Matrix.LocRotScale(centro, rotacion, (1, 1, 1)),
+        calc_uvs=True,
+    )
+    capa_uv = bm.loops.layers.uv.verify()
+    for vertice in creado["verts"]:
+        for cara in vertice.link_faces:
+            cara.material_index = indice_material
+            for bucle in cara.loops:
+                co = bucle.vert.co
+                if eje == "z" and abs(cara.normal.z) > 0.7:
+                    bucle[capa_uv].uv = (co.x, co.y)  # tapa: plano XY
+                elif eje == "z":
+                    angulo = math.atan2(co.y - base[1], co.x - base[0])
+                    bucle[capa_uv].uv = (angulo * radio, co.z - base[2])
+                elif eje == "y":
+                    angulo = math.atan2(co.z - base[2], co.x - base[0])
+                    bucle[capa_uv].uv = (angulo * radio, co.y - base[1])
+                else:  # eje x
+                    angulo = math.atan2(co.z - base[2], co.y - base[1])
+                    bucle[capa_uv].uv = (angulo * radio, co.x - base[0])
+
+
+def esfera(bm, centro, radios, indice_material=0, segmentos=16, anillos=8):
+    """Elipsoide centrada en `centro` con radios por eje — p. ej. cabezal
+    abombado (r, r, r·0.35). UVs por normal dominante (misma proyección que
+    `caja`: TEXCOORD_0 garantizado).
+    """
+    creado = bmesh.ops.create_uvsphere(
+        bm, u_segments=segmentos, v_segments=anillos, radius=1.0,
+        matrix=mathutils.Matrix.LocRotScale(centro, None, radios), calc_uvs=True,
+    )
+    capa_uv = bm.loops.layers.uv.verify()
+    for vertice in creado["verts"]:
         for cara in vertice.link_faces:
             cara.material_index = indice_material
             normal = cara.normal

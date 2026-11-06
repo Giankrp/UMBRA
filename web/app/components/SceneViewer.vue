@@ -152,6 +152,32 @@ onMounted(async () => {
           roughnessMap: rugosidad,
         }),
     );
+
+    // Set de acero oxidado para la carcasa de maquinaria (`steel-rough`, CC0
+    // Poly Haven). Albedo sRGB; normal/roughness lineales. Mismo patrón de
+    // fábrica por malla (comparte texturas entre instancias).
+    const [oxido, oxidoNormal, oxidoRugosidad] = await Promise.all([
+      cargadorTexturas.loadAsync("/textures/steel-rough/albedo.jpg"),
+      cargadorTexturas.loadAsync("/textures/steel-rough/normal.jpg"),
+      cargadorTexturas.loadAsync("/textures/steel-rough/roughness.jpg"),
+    ]);
+    texturas.push(oxido, oxidoNormal, oxidoRugosidad);
+    for (const textura of [oxido, oxidoNormal, oxidoRugosidad]) {
+      textura.wrapS = THREE.RepeatWrapping;
+      textura.wrapT = THREE.RepeatWrapping;
+      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    oxido.colorSpace = THREE.SRGBColorSpace;
+    materialesPorNombre.set(
+      "steel-rough",
+      () =>
+        new THREE.MeshStandardMaterial({
+          map: oxido,
+          normalMap: oxidoNormal,
+          roughness: 1.0,
+          roughnessMap: oxidoRugosidad,
+        }),
+    );
   } catch (error) {
     globalThis.dispatchEvent(
       new CustomEvent("umbra:materiales-precarios", {
@@ -205,6 +231,21 @@ onMounted(async () => {
   // El array de piezas hardcodeado desaparece: POST /api/world/generate dice
   // qué módulo, dónde, con qué giro, material y tinte. Regenerar = otro fetch
   // con la semilla del control; el renderer/cámara/luces NO se reinician.
+  // Variante por NOMBRE del material del GLB (ADR-0005); col.material queda
+  // reservado en el contrato hasta que existan sets alternativos. El tinte es
+  // dato del plano: multiplicador RGB por instancia. Compartida por
+  // colocaciones Y entidades (ambas traen el material desde el motor).
+  const reemplazar = (m: Tres.Material, tinte?: [number, number, number]): Tres.Material => {
+    const fabrica = materialesPorNombre.get(m.name);
+    if (!fabrica) return m;
+    m.dispose();
+    const material = fabrica();
+    if (tinte) {
+      material.color.setRGB(tinte[0], tinte[1], tinte[2]);
+    }
+    return material;
+  };
+
   const cargador = new GLTFLoader();
   let generacion = 0; // invalida cargas obsoletas si el usuario regenera rápido
   let grupoPlano: Tres.Group | null = null;
@@ -251,19 +292,6 @@ onMounted(async () => {
         plano.colocaciones.map(async (col) => {
           // Capa para el modo construir: 0 suelos · 1 muros · 2 puertas/postes · 3 máquinas
           const etapa = capaDeModulo(col.modulo);
-          // Variante por NOMBRE del material del GLB (ADR-0005); col.material
-          // está reservado en el contrato hasta que existan sets alternativos.
-          // El tinte es dato del plano: multiplicador RGB por instancia.
-          const reemplazar = (m: Tres.Material): Tres.Material => {
-            const fabrica = materialesPorNombre.get(m.name);
-            if (!fabrica) return m;
-            m.dispose();
-            const material = fabrica();
-            if (col.tinte) {
-              material.color.setRGB(col.tinte[0], col.tinte[1], col.tinte[2]);
-            }
-            return material;
-          };
           const colocar = (raiz: Tres.Object3D) => {
             raiz.position.set(col.posicion[0], col.posicion[1], col.posicion[2]);
             raiz.rotation.y = col.yaw;
@@ -277,8 +305,8 @@ onMounted(async () => {
             gltf.scene.traverse((obj) => {
               if (!(obj instanceof THREE.Mesh)) return;
               obj.material = Array.isArray(obj.material)
-                ? obj.material.map(reemplazar)
-                : reemplazar(obj.material);
+                ? obj.material.map((m) => reemplazar(m, col.tinte))
+                : reemplazar(obj.material, col.tinte);
             });
             colocar(gltf.scene);
           } catch {
@@ -292,20 +320,39 @@ onMounted(async () => {
         }),
       );
 
-      // Entidades: caja placeholder pivada a la base (ver cajasPorTipoEntidad).
-      for (const ent of plano.entidades ?? []) {
-        const caja = cajasPorTipoEntidad[ent.tipo] ?? {
-          color: 0x8f96a3,
-          tam: [0.6, 0.6, 0.6] as [number, number, number],
-        };
-        const geo = new THREE.BoxGeometry(caja.tam[0], caja.tam[1], caja.tam[2]);
-        geo.translate(0, caja.tam[1] / 2, 0);
-        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: caja.color }));
-        mesh.userData.etapa = 3;
-        mesh.position.set(ent.posicion[0], ent.posicion[1], ent.posicion[2]);
-        mesh.rotation.y = ent.yaw;
-        grupo.add(mesh);
-      }
+      // Entidades: primero su GLB real (generador, bomba, cuadro, depósito);
+      // si el módulo no está todavía, caja placeholder pivada a la base.
+      const cargarEntidad = async (ent: EntidadPlano): Promise<Tres.Object3D> => {
+        try {
+          const gltf = await cargador.loadAsync(`/models/${ent.tipo}.glb`);
+          gltf.scene.traverse((obj) => {
+            if (!(obj instanceof THREE.Mesh)) return;
+            obj.material = Array.isArray(obj.material)
+              ? obj.material.map((m) => reemplazar(m))
+              : reemplazar(obj.material);
+          });
+          return gltf.scene;
+        } catch {
+          const caja = cajasPorTipoEntidad[ent.tipo] ?? {
+            color: 0x8f96a3,
+            tam: [0.6, 0.6, 0.6] as [number, number, number],
+          };
+          const geo = new THREE.BoxGeometry(caja.tam[0], caja.tam[1], caja.tam[2]);
+          geo.translate(0, caja.tam[1] / 2, 0);
+          return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: caja.color }));
+        }
+      };
+      await Promise.allSettled(
+        (plano.entidades ?? []).map(async (ent) => {
+          const raiz = await cargarEntidad(ent);
+          raiz.position.set(ent.posicion[0], ent.posicion[1], ent.posicion[2]);
+          raiz.rotation.y = ent.yaw;
+          raiz.traverse((o) => {
+            if (o instanceof THREE.Mesh) o.userData.etapa = 3;
+          });
+          grupo.add(raiz);
+        }),
+      );
 
       if (cancelled || mia !== generacion) {
         liberarGrupo(grupo); // llegó tarde: nada de ensuciar la escena actual

@@ -51,6 +51,8 @@ Todos los parámetros se **validan y normalizan antes de generar**: nada fuera d
 
 No hace falta tenerlas todas antes de programar: el primer escenario puede usar primitivas geométricas (conjunto mínimo exigible: [3D-ASSETS.md](./3D-ASSETS.md)).
 
+**Colocables v0 del generador** (perfiles por tipo de sala en `engine/internal/generator/entidades.go`; dimensiones y pivotes: [ADR-0003](./decisions/0003-asset-conventions.md)): `generador` (sala de máquinas), `bomba` (sala de bombas), `cuadro-electrico` (sala eléctrica — listada arriba en Infraestructura), `deposito` (almacén/generic — arriba en Infraestructura).
+
 ### Convención de ensamblaje sobre la retícula
 
 Los módulos arquitectónicos se **derivan** de la huella de cada habitación (retícula de 4 m) con estas reglas — el colocador nunca aplica offsets ni escalas por pieza ([ADR-0003](./decisions/0003-asset-conventions.md)):

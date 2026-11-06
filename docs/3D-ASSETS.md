@@ -22,12 +22,12 @@ Assets **modulares y reutilizables** (no habitaciones completas únicas), materi
 2. Pared — ✅ construida y verificada
 3. Pared con puerta — ✅ construida y verificada
 4. Esquina — ✅ construida y verificada (`corner-outer`)
-5. Generador
-6. Bomba
+5. Generador — ✅ construido y verificado (2,0 × 1,6 × 1,2 m, pivote en base, UVs)
+6. Bomba — ✅ construida y verificada (0,8 × 0,6 × 1,0 m, cuerpo cilíndrico)
 7. Tubería
 8. Luz
 9. Material de hormigón — ✅ set CC0 por nombre de material ([ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md))
-10. Material oxidado
+10. Material oxidado — ✅ set CC0 por nombre (`steel-rough`, Poly Haven `rusty_metal` 1K, aplicado a carcasa de maquinaria)
 
 Las manchas, escombros y variantes avanzadas de deterioro se añaden después (catálogo completo: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
 

@@ -40,10 +40,15 @@ un único texel y las superficies se verían planas).
 - Hueco de puerta en la pared con puerta: **1,2 m × 2,2 m** (centrado); ventanas: definición posterior.
 - Tubería nominal: **Ø 0,25 m**.
 - `test-cube` (primer asset de verificación): **1 × 1 × 1 m**.
+- **Maquinaria (primera tanda, v0)** — huellas todas ≤ 2 m para caber centradas en una celda de 4 m y dejar paso alrededor; pivote en el centro de la base (tabla de arriba, "maquinaria"):
+  - `generador`: **2,0 (x) × 1,6 (y) × 1,2 (z alto) m** — cuerpo sobre bancada.
+  - `bomba`: **0,8 × 0,6 × 1,0 m** — motor + cuerpo de bomba en línea.
+  - `cuadro-electrico`: **0,8 × 0,3 × 1,4 m** — adossable a muro (v0 se coloca centrado en celda; el adosado con orientación a la pared llega con conexiones).
+  - `deposito`: **cilindro Ø 0,6 × 1,6 m** — primer módulo NO ortoedro del catálogo: `asset_lib` gana `cilindro()` (eje Z, segmento 24 caras; la verificación de bbox sigue siendo la misma: Ø = ancho de bbox).
 
 **Transforms:** antes de exportar, escala y rotación aplicadas (matrices limpias; el scan asent escala == 1).
 
-**Materiales:** PBR (Principled BSDF, mapeo directo a factores glTF); conjunto pequeño compartido; sin luces embebidas en assets (las luces viven en Three.js, [FRONTEND.md](../FRONTEND.md)); emissive solo para pantallas/indicadores.
+**Materiales:** PBR (Principled BSDF, mapeo directo a factores glTF); conjunto pequeño compartido; sin luces embebidas en assets (las luces viven en Three.js, [FRONTEND.md](../FRONTEND.md)); emissive solo para pantallas/indicadores. Nombres v0 del catálogo: `concrete-rough` (hormigón), `steel-frame` (marco de puerta), `steel-rough` (carcasa de maquinaria), `painted-steel` (detalles pintados — plano hasta que exista set); los sets CC0 se resuelven por nombre en el visor ([ADR-0005](./0005-materiales-cc0-por-nombre.md)).
 
 **Verificación obligatoria para todo `.glb`** (la convención se cumple pero se **comprueba**): scan programático (escala 1, pivote por tipo, patrón de nombre, bounding box = metros esperados) + render headless que se inspecciona. Un modelo no está integrado hasta pasar el flujo de [3D-ASSETS.md](../3D-ASSETS.md).
 
