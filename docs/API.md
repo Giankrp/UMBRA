@@ -17,9 +17,9 @@ Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, erro
 | GET | `/api/health` | Comprueba que el servidor funciona → `{"status": "ok"}` — **implementado** |
 | POST | `/api/world/generate` | Genera el mundo a partir de configuración + semilla y lo materializa como mundo activo — **implementado (v0 multi-sala; ver nota abajo)** |
 | GET | `/api/world` | Estado actual del mundo — **implementado (v0: tiempo, salas con agua, máquinas con estado)** |
-| POST | `/api/world/tick` | Avanza la simulación un nº controlado de segundos simulados |
-| POST | `/api/world/reset` | Reinicia el mundo con una configuración y semilla determinadas |
-| POST | `/api/entities/{id}/action` | Ejecuta una acción permitida sobre una entidad (p. ej., activar/desactivar bomba) |
+| POST | `/api/world/tick` | Avanza la simulación un nº controlado de segundos simulados — **implementado (v0)** |
+| POST | `/api/entities/{id}/action` | Ejecuta una acción permitida sobre una entidad (p. ej., activar/desactivar bomba) — **implementado (v0: encender/apagar)** |
+| POST | `/api/world/reset` | Aplazado: `POST /api/world/generate` YA reemplaza el mundo activo; el endpoint separata no aporta nada mientras no exista persistencia |
 
 Pueden simplificarse si el primer prototipo necesita menos. Toda adición/cambio se refleja **antes** en este documento ([AGENTS.md](../AGENTS.md) §8).
 
@@ -107,6 +107,20 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 - `tiempoSimulado`: segundos simulados acumulados — 0 hasta que exista `tick` (micro-paso 3); nunca reloj de pared ([SIMULATION.md](./SIMULATION.md)).
 - `nivelAgua` normalizado 0–1; `estado ∈ {apagada, encendida, rota}` — las transiciones las decidirá `simulation`.
 - **404** `SIN_MUNDO` si aún no se ha generado ninguno.
+
+## POST `/api/world/tick` — avanzar la simulación
+
+- Cuerpo: `{"segundos": N}` entero; N ≤ 0 o > 300 → `400 TIEMPO_INVALIDO` con `campo: "segundos"` **y el mundo no se muta** (rechazo antes de tocar estado). Sin mundo → `404 SIN_MUNDO`.
+- **200**: la MISMA vista que `GET /api/world` ya actualizada (el cliente no vuelve a pedir: la respuesta del tick ES el estado nuevo). Reglas aplicadas: docs/SIMULATION.md "Reglas v0".
+
+```json
+{ "error": { "code": "TIEMPO_INVALIDO", "message": "segundos debe estar entre 1 y 300", "campo": "segundos" } }
+```
+
+## POST `/api/entities/{id}/action` — accionar una máquina
+
+- Cuerpo: `{"accion": "encender" | "apagar"}`. Idempotente.
+- Códigos: `200` con la vista actualizada · `404 ENTIDAD_NO_ENCONTRADA` (`campo:"id"`) · `400 ACCION_INVALIDA` (`campo:"accion"`) · `409 ACCION_NO_PERMITIDA` si la máquina está `rota` (todavía no la rompe nada; el código existe para cuando exista la regla) · `404 SIN_MUNDO`.
 
 ## Obligaciones del contrato
 

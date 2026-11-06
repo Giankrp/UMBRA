@@ -257,6 +257,13 @@ func validar(p Plano, huecos []hueco) error {
 	if puertas != len(huecos) {
 		return fmt.Errorf("%d módulos de puerta, se esperaban %d (una por conexión)", puertas, len(huecos))
 	}
+	// El grafo debe ser árbol de anexión: exactamente n−1 conexiones. Menos
+	// significaría una sala disjunta (inalcanzable) — inadmisible, aunque la
+	// colocación parcial fuera legal.
+	if len(huecos) != len(p.Habitaciones)-1 {
+		return fmt.Errorf("%d conexiones para %d salas, se esperaban %d (árbol de anexión)",
+			len(huecos), len(p.Habitaciones), len(p.Habitaciones)-1)
+	}
 	// Entidades: ID único, habitación existente, posición DENTRO de su sala y
 	// NUNCA en la celda frente a una conexión (invariante de paso libre).
 	seenID := make(map[string]bool, len(p.Entidades))

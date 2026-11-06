@@ -1,0 +1,163 @@
+package simulation
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/Giankrp/umbra/engine/internal/generator"
+	"github.com/Giankrp/umbra/engine/internal/world"
+)
+
+// Mundo de prueba determinista: dos salas (una con bomba), sin azar.
+func mundoTest(t *testing.T) *world.Mundo {
+	t.Helper()
+	p := generator.Plano{
+		VersionGenerador: generator.Version,
+		Config:           generator.Config{Semilla: 1, NumHabitaciones: 2},
+		Habitaciones: []generator.Habitacion{
+			{ID: "h1", Tipo: "sala-de-bombas", BBox: [4]float64{0, 0, 4, 4}},
+			{ID: "h2", Tipo: "almacen", BBox: [4]float64{4, 0, 4, 4}},
+		},
+		Entidades: []generator.Entidad{
+			{ID: "e1", Tipo: "bomba", Habitacion: "h1", Posicion: [3]float64{2, 0, 2}},
+		},
+	}
+	m, err := world.Nuevo(p)
+	if err != nil {
+		t.Fatalf("mundo de prueba: %v", err)
+	}
+	return m
+}
+
+func TestAvanzarFugaSubeTiempoAcumula(t *testing.T) {
+	m := mundoTest(t)
+	if err := Avanzar(m, 10); err != nil {
+		t.Fatal(err)
+	}
+	if m.TiempoSimulado != 10 {
+		t.Errorf("tiempo: %d, want 10", m.TiempoSimulado)
+	}
+	// Bomba apagada → sin drenaje: fuga neta +0.01·10 = 0.1 en ambas salas.
+	for id, s := range m.Salas {
+		if diff := s.NivelAgua - 0.1; diff > 1e-9 || diff < -1e-9 {
+			t.Errorf("sala %s: agua %v, want 0.1", id, s.NivelAgua)
+		}
+	}
+}
+
+func TestAvanzarBombaEncendidaDrena(t *testing.T) {
+	m := mundoTest(t)
+	// Pre-anegar las dos salas a tope.
+	for _, s := range m.Salas {
+		s.NivelAgua = 1.0
+	}
+	if err := Actuar(m, "e1", AccionEncender); err != nil {
+		t.Fatal(err)
+	}
+	if err := Avanzar(m, 10); err != nil {
+		t.Fatal(err)
+	}
+	// h1: fuga 0.01 − bombeo 0.02 = −0.01/s → 1.0 − 0.1 = 0.9
+	// h2: solo fuga → ya estaba a 1 y quedaclampada en 1.
+	if got := m.Salas["h1"].NivelAgua; got < 0.9-1e-9 || got > 0.9+1e-9 {
+		t.Errorf("h1 con bomba encendida: agua %v, want 0.9", got)
+	}
+	if got := m.Salas["h2"].NivelAgua; got != 1.0 {
+		t.Errorf("h2 sin bomba: agua %v, want 1.0 (clamp)", got)
+	}
+}
+
+func TestAvanzarClampCero(t *testing.T) {
+	m := mundoTest(t)
+	if err := Actuar(m, "e1", AccionEncender); err != nil {
+		t.Fatal(err)
+	}
+	m.Salas["h1"].NivelAgua = 0.05
+	if err := Avanzar(m, 100); err != nil { // drenaje neto −1.0 → no pasa de 0
+		t.Fatal(err)
+	}
+	if m.Salas["h1"].NivelAgua != 0 {
+		t.Errorf("h1: %v, want 0 (clamp inferior)", m.Salas["h1"].NivelAgua)
+	}
+}
+
+func TestAvanzarRechazaTiempoInvalidoSinMutar(t *testing.T) {
+	for _, segundos := range []int64{0, -5, DuracionMaxima + 1} {
+		m := mundoTest(t)
+		antes := m.Salas["h1"].NivelAgua
+		err := Avanzar(m, segundos)
+		if !errors.Is(err, ErrTiempoInvalido) {
+			t.Fatalf("segundos=%d: got %v, want ErrTiempoInvalido", segundos, err)
+		}
+		if m.Salas["h1"].NivelAgua != antes || m.TiempoSimulado != 0 {
+			t.Errorf("segundos=%d: mutó el estado pese al rechazo", segundos)
+		}
+	}
+}
+
+func TestActuarTransiciones(t *testing.T) {
+	m := mundoTest(t)
+	e := m.Maquinas["e1"]
+
+	if err := Actuar(m, "e1", AccionEncender); err != nil {
+		t.Fatal(err)
+	}
+	if e.Estado != world.EntidadEncendida {
+		t.Fatalf("tras encender: %q", e.Estado)
+	}
+	if err := Actuar(m, "e1", AccionEncender); err != nil { // idempotente
+		t.Fatal(err)
+	}
+	if err := Actuar(m, "e1", AccionApagar); err != nil {
+		t.Fatal(err)
+	}
+	if e.Estado != world.EntidadApagada {
+		t.Fatalf("tras apagar: %q", e.Estado)
+	}
+
+	e.Estado = world.EntidadRota
+	if err := Actuar(m, "e1", AccionEncender); !errors.Is(err, ErrAccionNoPermitida) {
+		t.Errorf("rota no debe encender: %v", err)
+	}
+	if err := Actuar(m, "e1", AccionApagar); !errors.Is(err, ErrAccionNoPermitida) {
+		t.Errorf("rota no debe apagarse: %v", err)
+	}
+
+	if err := Actuar(m, "no-existe", AccionEncender); !errors.Is(err, ErrEntidadNoEncontrada) {
+		t.Errorf("entidad inexistente: %v", err)
+	}
+	if err := Actuar(m, "e1", "autodestruir"); !errors.Is(err, ErrAccionInvalida) {
+		t.Errorf("acción desconocida: %v", err)
+	}
+}
+
+// Determinismo: dos mundos iguales con la misma secuencia de operaciones
+// terminan en el mismo estado EXACTO (mismos floats, no "parecidos").
+func TestSecuenciaDeterminista(t *testing.T) {
+	construir := func() *world.Mundo {
+		m := mundoTest(t)
+		_ = Actuar(m, "e1", AccionEncender)
+		return m
+	}
+	a, b := construir(), construir()
+	for i := range 20 {
+		if err := Avanzar(a, 7); err != nil {
+			t.Fatal(err)
+		}
+		if err := Avanzar(b, 7); err != nil {
+			t.Fatal(err)
+		}
+		if i == 9 {
+			_ = Actuar(a, "e1", AccionApagar)
+			_ = Actuar(b, "e1", AccionApagar)
+		}
+	}
+	if a.TiempoSimulado != b.TiempoSimulado {
+		t.Fatal("tiempos divergen")
+	}
+	for id, s := range a.Salas {
+		if s.NivelAgua != b.Salas[id].NivelAgua {
+			t.Fatalf("sala %s: %v vs %v — no determinista", id, s.NivelAgua, b.Salas[id].NivelAgua)
+		}
+	}
+}

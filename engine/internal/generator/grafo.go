@@ -86,6 +86,17 @@ func rangoCeldas(tamanio string) (int, int) {
 // (tipos funcionales reales) es de la Fase 4.
 var tiposSala = []string{"sala-de-maquinas", "almacen", "sala-electrica", "sala-de-bombas", "pasillo", "habitacion-generica"}
 
+// capacidadPuertas: las salas con máquina obligada admiten COMO MUCHO 3
+// puertas (padre + 2 hijos): con su suelo mínimo de 2×2 celdas, cada puerta
+// bloquea como mucho 1 celda frente a E4 → siempre queda ≥1 celda libre.
+// Pasillos y salas sin máquina obligada admiten las que haga falta.
+func capacidadPuertas(tipo string) int {
+	if perfilExigeMaquina(tipo) {
+		return 3
+	}
+	return -1 // sin tope
+}
+
 // Orden canónico de consumo del PRNG en el grafo (docs/SIMULATION.md y
 // PROCEDURAL-GENERATION.md — mismo orden SIEMPRE): por sala i ≥ 2 → ancho,
 // largo, elección de anexo, celda de hueco. La primera sala: ancho y largo.
@@ -93,31 +104,43 @@ func generarGrafo(cfg Config, sec *Secuencia) ([]salaColocada, []hueco) {
 	minC, maxC := rangoCeldas(cfg.TamanioHabitaciones)
 
 	salas := make([]salaColocada, 0, cfg.NumHabitaciones)
-	huecos := make([]hueco, 0, cfg.NumHabitaciones-1)
+	huecos := make([]hueco, 0, max(0, cfg.NumHabitaciones-1))
+	puertasDe := make([]int, 0, cfg.NumHabitaciones) // puertas por sala (índice grafo)
 
 	for i := range cfg.NumHabitaciones {
 		w := sec.EnteroEntre(minC, maxC)
 		d := sec.EnteroEntre(minC, maxC)
-		s := salaColocada{
-			id:   "h" + itoa(i+1),
-			tipo: tiposSala[i%len(tiposSala)],
+		tipo := tiposSala[i%len(tiposSala)]
+		// Suelo de tamaño para salas que exigen máquina: 2×2 celdas como
+		// mínimo (garantía estructural de al menos una celda libre, ver
+		// capacidadPuertas).
+		if perfilExigeMaquina(tipo) {
+			w, d = max(w, 2), max(d, 2)
 		}
+		s := salaColocada{id: "h" + itoa(i+1), tipo: tipo}
 
 		if i == 0 {
 			s.rect = rectArea{x: 0, z: 0, w: w, d: d}
+			puertasDe = append(puertasDe, 0)
 		} else {
-			rect, padre := anexar(salas, w, d, sec)
+			rect, padre := anexar(salas, puertasDe, w, d, sec)
 			s.rect = rect
-			// Hueco con el padre: celda sorteada dentro del overlap compartido.
-			if eje, fijo, desde, hasta, ok := compartido(rect, salas[padre].rect); ok {
-				huecos = append(huecos, hueco{
-					eje:    eje,
-					fijo:   fijo,
-					puerta: desde + sec.EnteroEntre(0, hasta-desde-1),
-				})
+			if padre >= 0 {
+				puertasDe[padre]++
+				puertasDe = append(puertasDe, 1)
+				// Hueco con el padre: celda sorteada dentro del overlap compartido.
+				if eje, fijo, desde, hasta, ok := compartido(rect, salas[padre].rect); ok {
+					huecos = append(huecos, hueco{
+						eje:    eje,
+						fijo:   fijo,
+						puerta: desde + sec.EnteroEntre(0, hasta-desde-1),
+					})
+				}
+			} else {
+				// Sin padre (no debe ocurrir con n≤16 y este crecimiento):
+				// queda disjunta y validar() la rechaza por no ser árbol.
+				puertasDe = append(puertasDe, 0)
 			}
-			// ok=false es imposible con anexar (siempre hay arista); validar()
-			// lo detectaría igualmente porque faltará el par de puertas.
 		}
 		salas = append(salas, s)
 	}
@@ -126,8 +149,11 @@ func generarGrafo(cfg Config, sec *Secuencia) ([]salaColocada, []hueco) {
 
 // anexar busca posiciones libres adyacentes a la masa ya colocada. Orden de
 // escaneo canónico (z-, luego x+, zona acotada por bounding box + margen) y
-// elección por PRNG: determinista sin depender de iteración de maps.
-func anexar(colocadas []salaColocada, w, d int, sec *Secuencia) (rectArea, int) {
+// elección por PRNG: determinista sin depender de iteración de maps. El padre
+// es la primera sala TOCADA con cupo de puertas libre; un candidato solo
+// tocado por salas saturadas se descarta. Devuelve padre = -1 si no hay
+// ningún candidato válido (no debe ocurrir en tamaños MVP).
+func anexar(colocadas []salaColocada, puertasDe []int, w, d int, sec *Secuencia) (rectArea, int) {
 	minX, maxX := colocadas[0].rect.x, colocadas[0].rect.x+colocadas[0].rect.w
 	minZ, maxZ := colocadas[0].rect.z, colocadas[0].rect.z+colocadas[0].rect.d
 	for _, s := range colocadas {
@@ -157,10 +183,14 @@ func anexar(colocadas []salaColocada, w, d int, sec *Secuencia) (rectArea, int) 
 				continue
 			}
 			for i, s := range colocadas {
-				if _, _, _, _, ok := compartido(r, s.rect); ok {
-					cands = append(cands, cand{r, i})
-					break // el padre canónico es el primero tocado
+				if _, _, _, _, ok := compartido(r, s.rect); !ok {
+					continue
 				}
+				if cap := capacidadPuertas(s.tipo); cap >= 0 && puertasDe[i] >= cap {
+					continue // saturada de puertas: no puede ser el padre
+				}
+				cands = append(cands, cand{r, i})
+				break // el padre canónico es la primera tocada con cupo
 			}
 		}
 	}

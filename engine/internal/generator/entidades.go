@@ -45,6 +45,18 @@ func celdasProhibidas(r rectArea, huecos []hueco) map[[2]int]bool {
 	return prohibidas
 }
 
+// perfilExigeMaquina: true si el perfil de la sala pide AL MENOS una máquina
+// (min ≥ 1). Esas salas reciben un suelo de tamaño y un tope de puertas para
+// que la exclusión E4 (nada frente a huecos) no pueda dejarlas sin celdas.
+func perfilExigeMaquina(tipo string) bool {
+	for _, p := range perfilesPorTipo[tipo] {
+		if p.min >= 1 {
+			return true
+		}
+	}
+	return false
+}
+
 // generarEntidades coloca las entidades de todas las salas, excluyendo las
 // celdas frente a puertas. Orden canónico de consumo del PRNG (determinismo):
 // salas en el orden del grafo → perfil en el orden declarado → recuento → por

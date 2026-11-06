@@ -84,13 +84,22 @@ func TestGenerarPlano(t *testing.T) {
 	if plano.VersionGenerador != generator.Version {
 		t.Errorf("versionGenerador: got %q, want %q", plano.VersionGenerador, generator.Version)
 	}
-	// pequeno = 1 celda → exactamente 1 suelo + 4 muros + 4 postes (fórmula
-	// derivada; el detalle geométrico se prueba a fondo en el paquete).
-	if len(plano.Colocaciones) != 9 {
-		t.Errorf("colocaciones: got %d, want 9", len(plano.Colocaciones))
+	// Fórmula de derivación sobre la bbox real (h1 = sala-de-maquinas: perfil
+	// con máquina obligada → suelo mínimo 2×2; el detalle geométrico fino se
+	// prueba a fondo en el paquete generator).
+	if len(plano.Habitaciones) != 1 {
+		t.Fatalf("habitaciones: got %+v, want 1", plano.Habitaciones)
 	}
-	if len(plano.Habitaciones) != 1 || plano.Habitaciones[0].BBox != [4]float64{0, 0, 4, 4} {
-		t.Errorf("habitaciones: got %+v, want [h1 bbox 0,0,4,4]", plano.Habitaciones)
+	cW := int(plano.Habitaciones[0].BBox[2] / 4)
+	cD := int(plano.Habitaciones[0].BBox[3] / 4)
+	if esperado := cW*cD + 2*(cW+cD) + 4; len(plano.Colocaciones) != esperado {
+		t.Errorf("colocaciones: got %d, want %d (%dx%d celdas)", len(plano.Colocaciones), esperado, cW, cD)
+	}
+	if cW < 2 || cD < 2 {
+		t.Errorf("sala de máquinas con máquina obligada en %dx%d celdas — el suelo 2×2 falló", cW, cD)
+	}
+	if len(plano.Entidades) < 1 {
+		t.Errorf("sala-de-maquinas sin generador: %+v", plano.Entidades)
 	}
 	if plano.Entidades == nil {
 		t.Error("entidades debe ser lista vacía (no nil) para que el JSON sea []")
@@ -353,4 +362,157 @@ func getMundo(t *testing.T, url string) respuestaMundo {
 		t.Fatalf("decodificando el mundo: %v", err)
 	}
 	return mundo
+}
+
+// --- POST /api/world/tick y POST /api/entities/{id}/action (Fase 4, paso 3) ---
+
+func post(t *testing.T, url, cuerpo string) (int, map[string]any) {
+	t.Helper()
+	resp, err := http.Post(url, "application/json", strings.NewReader(cuerpo))
+	if err != nil {
+		t.Fatalf("POST %s: %v", url, err)
+	}
+	defer resp.Body.Close()
+	var v map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&v)
+	return resp.StatusCode, v
+}
+
+func codigoError(v map[string]any) string {
+	e, _ := v["error"].(map[string]any)
+	c, _ := e["code"].(string)
+	return c
+}
+
+func TestTickSinMundoYConMundo(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	if code, v := post(t, srv.URL+"/api/world/tick", `{"segundos":10}`); code != 404 || codigoError(v) != "SIN_MUNDO" {
+		t.Fatalf("tick sin mundo: %d %v", code, v)
+	}
+
+	postGenerar(t, srv.URL, `{"numHabitaciones":2,"semilla":5}`)
+	code, v := post(t, srv.URL+"/api/world/tick", `{"segundos":10}`)
+	if code != 200 {
+		t.Fatalf("tick válido: %d %v", code, v)
+	}
+	if tiempo, _ := v["tiempoSimulado"].(float64); tiempo != 10 {
+		t.Errorf("tiempoSimulado: %v, want 10", v["tiempoSimulado"])
+	}
+	// Bombas apagadas: la fuga sube el agua en todas las salas.
+	salas, _ := v["salas"].([]any)
+	for _, s := range salas {
+		sm, _ := s.(map[string]any)
+		if nivel, _ := sm["nivelAgua"].(float64); nivel <= 0 {
+			t.Errorf("sala %v: agua %v tras 10 s de fuga, want > 0", sm["id"], sm["nivelAgua"])
+		}
+	}
+}
+
+func TestTickValidaSegundos(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+	postGenerar(t, srv.URL, `{"numHabitaciones":1,"semilla":5}`)
+
+	for _, cuerpo := range []string{`{"segundos":0}`, `{"segundos":-3}`, `{"segundos":301}`, `{}`} {
+		if code, v := post(t, srv.URL+"/api/world/tick", cuerpo); code != 400 || codigoError(v) != "TIEMPO_INVALIDO" {
+			t.Errorf("tick %s: got %d %v", cuerpo, code, v)
+		}
+	}
+}
+
+func TestAccionEntidadYDesague(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+	// 5 salas: por rotación de tipos, la 4ª es sala-de-bombas → garantiza bomba.
+	postGenerar(t, srv.URL, `{"numHabitaciones":5,"semilla":5}`)
+
+	mundo := getMundo(t, srv.URL)
+	var bomba maquinaVista
+	encontrada := false
+	for _, mq := range mundo.Maquinas {
+		if mq.Tipo == "bomba" {
+			bomba = mq
+			encontrada = true
+			break
+		}
+	}
+	if !encontrada {
+		t.Fatal("semilla 5 con 5 salas sin bomba — el perfil de sala-de-bombas falló")
+	}
+
+	// Acciones inválidas / inexistentes.
+	if code, v := post(t, srv.URL+"/api/entities/no-existe/action", `{"accion":"encender"}`); code != 404 || codigoError(v) != "ENTIDAD_NO_ENCONTRADA" {
+		t.Errorf("entidad inexistente: %d %v", code, v)
+	}
+	if code, v := post(t, srv.URL+"/api/entities/"+bomba.ID+"/action", `{"accion":"volar"}`); code != 400 || codigoError(v) != "ACCION_INVALIDA" {
+		t.Errorf("acción inválida: %d %v", code, v)
+	}
+
+	// Pre-anegar con ticks (bomba apagada).
+	post(t, srv.URL+"/api/world/tick", `{"segundos":60}`)
+	nivelesAntes := map[string]float64{}
+	for _, s := range getMundo(t, srv.URL).Salas {
+		nivelesAntes[s.ID] = s.NivelAgua
+	}
+	if nivelesAntes[bomba.Sala] <= 0 {
+		t.Fatalf("pre-anegar no subió el agua: %v", nivelesAntes[bomba.Sala])
+	}
+
+	code, v := post(t, srv.URL+"/api/entities/"+bomba.ID+"/action", `{"accion":"encender"}`)
+	if code != 200 {
+		t.Fatalf("encender bomba: %d %v", code, v)
+	}
+	// La acción no avanza el tiempo: los niveles no cambian.
+	for _, s := range getMundo(t, srv.URL).Salas {
+		if s.NivelAgua != nivelesAntes[s.ID] {
+			t.Errorf("la acción mutó el agua (%s: %v vs %v)", s.ID, s.NivelAgua, nivelesAntes[s.ID])
+		}
+	}
+
+	// 30 s con la bomba encendida: su sala BAJA, las demás SUBEN.
+	post(t, srv.URL+"/api/world/tick", `{"segundos":30}`)
+	for _, s := range getMundo(t, srv.URL).Salas {
+		antes := nivelesAntes[s.ID]
+		switch {
+		case s.ID == bomba.Sala && s.NivelAgua >= antes:
+			t.Errorf("bomba encendida y %s no drenó: %v → %v", s.ID, antes, s.NivelAgua)
+		case s.ID != bomba.Sala && s.NivelAgua <= antes && antes < 1.0:
+			t.Errorf("%s sin bomba no subió: %v → %v", s.ID, antes, s.NivelAgua)
+		}
+	}
+
+	// APAGAR de nuevo (idempotencia y estado visible).
+	if code, v := post(t, srv.URL+"/api/entities/"+bomba.ID+"/action", `{"accion":"apagar"}`); code != 200 {
+		t.Fatalf("apagar: %d %v", code, v)
+	}
+	for _, mq := range getMundo(t, srv.URL).Maquinas {
+		if mq.ID == bomba.ID && mq.Estado != "apagada" {
+			t.Errorf("estado tras apagar: %q", mq.Estado)
+		}
+	}
+}
+
+// Dos servidores con la MISMA secuencia de operaciones terminan en el mismo
+// estado exacto — la reproducibilidad cruza el tick y las acciones también.
+func TestReproduccionConSimulacion(t *testing.T) {
+	secuencia := func() respuestaMundo {
+		srv := httptest.NewServer(New())
+		defer srv.Close()
+		postGenerar(t, srv.URL, `{"numHabitaciones":4,"semilla":2026}`)
+		post(t, srv.URL+"/api/world/tick", `{"segundos":45}`)
+		mundo := getMundo(t, srv.URL)
+		for _, mq := range mundo.Maquinas {
+			if mq.Tipo == "bomba" {
+				post(t, srv.URL+"/api/entities/"+mq.ID+"/action", `{"accion":"encender"}`)
+			}
+		}
+		post(t, srv.URL+"/api/world/tick", `{"segundos":90}`)
+		return getMundo(t, srv.URL)
+	}
+	a, b := secuencia(), secuencia()
+	if !reflect.DeepEqual(a, b) {
+		t.Error("dos mundos con la misma semilla y operación divergieron")
+	}
 }

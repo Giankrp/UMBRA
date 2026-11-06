@@ -40,6 +40,30 @@ Una **entidad** (generador, bomba, tubería, fuga, luz, sensor, depósito) tiene
 
 La secuencia es orientativa; antes de introducir interacciones complejas entre sistemas se **documenta el orden de actualización**, evitando resultados que dependan accidentalmente del orden de iteración.
 
+## Reglas v0 (implementadas en `engine/internal/simulation`, Fase 4)
+
+Concretan los pasos 2–4 y 8 de arriba; todo lo demás (humedad, transiciones,
+acontecimientos) llegará con su regla y su test:
+
+- **Fuga**: toda sala gana agua a `FugaPorSegundo = 0.01` (nivel normalizado/s).
+- **Bombeo**: cada bomba `encendida` drena SU sala a `BombeoPorSegundo = 0.02`;
+  otras máquinas encendidas NO drenan. Sin electricidad todavía: `encender` es
+  acción directa del usuario vía `POST /api/entities/{id}/action`.
+- **Clamp**: nivel siempre en [0, 1]; `tiempoSimulado` acumula solo segundos
+  declarados por los ticks (nunca reloj real).
+- **Tick**: `simulation.Avanzar(mundo, dt)` con dt entero en 1–300 s
+  (`DuracionMaxima`) — fuera de rango, `ErrTiempoInvalido` y **el mundo no se
+  muta** (rechazo antes de tocar nada).
+- **Acciones**: `encender/apagar` idempotentes; una máquina `rota` no admite
+  operación (no existe reparación en v0). Rotura aún no la produce nadie: es
+  de las primeras reglas cuando llegue la Fase 4 avanzada.
+- **Orden determinista**: drenajes y salas procesados por ID ordenado — el
+  resultado no depende del orden de iteración de maps.
+- **Garantía de máquinas**: las salas cuyo perfil exige ≥1 máquina nacen con
+  suelo mínimo 2×2 celdas y admiten como mucho 3 puertas; así la exclusión E4
+  (nada frente a un hueco) no puede dejarlas sin celda libre — una sala de
+  bombas SIEMPRE tiene bomba.
+
 ## Determinismo
 
 Mismo estado inicial + mismos pasos temporales → mismos resultados. Prohibido: hora del sistema, temporizadores aleatorios no controlados, acoplamiento al framerate. Si en el futuro hay eventos aleatorios, se usará un PRNG determinista explícito (mismo estándar que en generación: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).

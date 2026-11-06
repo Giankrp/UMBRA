@@ -36,6 +36,8 @@ func TestDerivacionSalaUnicaRespetaFormula(t *testing.T) {
 			cD := int(hab.BBox[3] / reticula)
 
 			minC, maxC := rangoCeldas(tamanio)
+			// h1 es sala-de-maquinas: perfil con máquina obligada → suelo 2×2.
+			minC, maxC = max(minC, 2), max(maxC, 2)
 			if cW < minC || cW > maxC || cD < minC || cD > maxC {
 				t.Fatalf("%s semilla %d: celdas (%d,%d) fuera de [%d,%d]", tamanio, semilla, cW, cD, minC, maxC)
 			}
@@ -48,17 +50,14 @@ func TestDerivacionSalaUnicaRespetaFormula(t *testing.T) {
 	}
 }
 
-// Geometría exacta de la convención para una 4×4: muros a 0,1 m por fuera del
-// borde, postes en los vértices, suelo al centro; con deterioro 0, tintes
-// exactos [1,1,1].
+// Geometría exacta de la convención para UNA celda de 4×4: muros a 0,1 m por
+// fuera del borde, postes en los vértices, suelo al centro; con deterioro 0,
+// tintes exactos [1,1,1]. Se prueba contra la derivación directamente (sala
+// 1×1 tipo genérico, sin grafo) para aíslaar la geometría del suelo de tamaño.
 func TestDerivacionGeometriaCeldaUnica(t *testing.T) {
-	cfg := configBase(t)
-	cfg.TamanioHabitaciones = tamanioPequeno
-	cfg.Deterioro = 0
-	plano, err := GenerarPlano(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
+	salas := []salaColocada{{id: "h1", tipo: "habitacion-generica", rect: rectArea{x: 0, z: 0, w: 1, d: 1}}}
+	sec := NuevaSecuencia(7)
+	cols := derivarColocaciones(salas, nil, 0, sec)
 
 	deseadas := []struct {
 		modulo string
@@ -75,11 +74,11 @@ func TestDerivacionGeometriaCeldaUnica(t *testing.T) {
 		{"corner-outer", -0.1, 4.1, 0},
 		{"corner-outer", 4.1, 4.1, 0},
 	}
-	if len(plano.Colocaciones) != len(deseadas) {
-		t.Fatalf("%d colocaciones, se esperaban %d", len(plano.Colocaciones), len(deseadas))
+	if len(cols) != len(deseadas) {
+		t.Fatalf("%d colocaciones, se esperaban %d", len(cols), len(deseadas))
 	}
 	for i, q := range deseadas {
-		c := plano.Colocaciones[i]
+		c := cols[i]
 		if c.Modulo != q.modulo ||
 			math.Abs(c.Posicion[0]-q.x) > 1e-9 ||
 			math.Abs(c.Posicion[2]-q.z) > 1e-9 ||
@@ -136,6 +135,30 @@ func TestTinteDentroDeBanda(t *testing.T) {
 					t.Fatalf("semilla %d: tinte %v fuera de banda [0.85, 1.15]", semilla, c.Tinte)
 				}
 			}
+		}
+	}
+}
+
+// Garantía estructural del suelo 2×2 + tope de 3 puertas: una sala de bombas
+// con TRES puertas en celdas distintas conserva al menos una celda libre y
+// SIEMPRE recibe su bomba obligatoria (la estrella que rompió la semilla 5).
+func TestSalaMaquinasTresPuertasConservaBomba(t *testing.T) {
+	salas := []salaColocada{{id: "h1", tipo: "sala-de-bombas", rect: rectArea{x: 0, z: 0, w: 2, d: 2}}}
+	huecos := []hueco{
+		{eje: "x", fijo: 0, puerta: 0}, // oeste → bloquea (0,0)
+		{eje: "x", fijo: 2, puerta: 1}, // este → bloquea (1,1)
+		{eje: "z", fijo: 0, puerta: 1}, // sur → bloquea (1,0)
+	}
+	sec := NuevaSecuencia(3)
+	ents := generarEntidades(salas, huecos, sec)
+	if len(ents) == 0 {
+		t.Fatal("sala de bombas 2×2 con 3 puertas sin bomba — la garantía estructural falló")
+	}
+	prohibidas := celdasProhibidas(salas[0].rect, huecos)
+	for _, e := range ents {
+		celda := [2]int{int(math.Floor(e.Posicion[0] / reticula)), int(math.Floor(e.Posicion[2] / reticula))}
+		if prohibidas[celda] {
+			t.Fatalf("%s colocada en celda prohibida %v", e.ID, celda)
 		}
 	}
 }
