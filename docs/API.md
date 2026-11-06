@@ -2,7 +2,7 @@
 
 ## Propósito y alcance
 
-Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: BORRADOR — implementado hasta ahora solo `GET /api/health`; el contrato de `POST /api/world/generate` queda definido abajo (implementación en la Fase 3, micro-pasos).** Los esquemas de los demás endpoints se fijarán antes de cada integración y este documento se actualizará entonces. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
+Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: BORRADOR — implementados `GET /api/health` y `POST /api/world/generate` (v0: límite, validación y plano provisional de una habitación fija; el generador real llega en los micro-pasos siguientes de la Fase 3); el resto no está implementado.** Los esquemas de los demás endpoints se fijarán antes de cada integración y este documento se actualizará entonces. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
 
 ## General
 
@@ -15,7 +15,7 @@ Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, erro
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/api/health` | Comprueba que el servidor funciona → `{"status": "ok"}` — **implementado** |
-| POST | `/api/world/generate` | Genera el mundo a partir de configuración + semilla |
+| POST | `/api/world/generate` | Genera el mundo a partir de configuración + semilla — **implementado (v0 provisional: plano de una habitación fija; ver nota abajo)** |
 | GET | `/api/world` | Estado actual del mundo |
 | POST | `/api/world/tick` | Avanza la simulación un nº controlado de segundos simulados |
 | POST | `/api/world/reset` | Reinicia el mundo con una configuración y semilla determinadas |
@@ -75,6 +75,8 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 ```
 
 **Concurrencia:** la generación reemplaza el mundo activo; dos `generate` concurrentes se ejecutan ordenados (mecanismo por decidir al implementar — regla general de arriba).
+
+**Nota v0 (Fase 3 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba. El generador (`generator.GenerarPlano`) ya **deriva** todo de la habitación: `tamanioHabitaciones` y `deterioro` (tintes) se honran; `numHabitaciones > 1`, el grafo, las conexiones (que introducen `wall-door`) y las entidades siguen pendientes de los micro-pasos siguientes — mientras tanto el plano devuelve una habitación y la config normalizada tal cual.
 
 ## Obligaciones del contrato
 
