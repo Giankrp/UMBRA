@@ -9,6 +9,7 @@ package world
 import (
 	"fmt"
 
+	"github.com/Giankrp/umbra/engine/internal/events"
 	"github.com/Giankrp/umbra/engine/internal/generator"
 )
 
@@ -54,6 +55,9 @@ type Mundo struct {
 
 	Salas    map[string]*Sala
 	Maquinas map[string]*Maquina
+	// Acontecimientos: historial acotado FIFO (docs/SIMULATION.md). Lo llena
+	// la simulación; el mundo lo porta como parte del estado.
+	Acontecimientos []events.Acontecimiento
 }
 
 // Nuevo construye el estado inicial a partir de un plano validado: cada sala
@@ -62,9 +66,10 @@ type Mundo struct {
 // así, es un fallo del generador y debe romperse aquí, no propagarse.
 func Nuevo(p generator.Plano) (*Mundo, error) {
 	m := &Mundo{
-		Plano:    p,
-		Salas:    make(map[string]*Sala, len(p.Habitaciones)),
-		Maquinas: make(map[string]*Maquina, len(p.Entidades)),
+		Plano:           p,
+		Salas:           make(map[string]*Sala, len(p.Habitaciones)),
+		Maquinas:        make(map[string]*Maquina, len(p.Entidades)),
+		Acontecimientos: make([]events.Acontecimiento, 0),
 	}
 	for _, h := range p.Habitaciones {
 		if _, existe := m.Salas[h.ID]; existe {

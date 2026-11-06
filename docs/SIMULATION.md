@@ -78,10 +78,8 @@ No se busca física de precisión científica: un sistema **coherente, comprobab
 
 Su función: explicar qué ocurrió y por qué cambió un sistema; depurar la simulación; preparar futuros snapshots/reproducción.
 
-Catálogo propuesto (nombres provisionales hasta integrarlos con la UI):
+Catálogo **v0 implementado** (`engine/internal/events`): `maquina-encendida` · `maquina-apagada` · `sala-anegada` · `sala-secada`. Ampliación prevista según aparezcan electricidad y fugas: `generator_started/failed` · `leak_detected` · `light_power_lost` (nombres definitivos entonces, con su regla y su test).
 
-`generator_started` · `generator_failed` · `pump_stopped` · `pump_started` · `leak_detected` · `water_level_increased` · `room_flooded` · `light_power_lost`
-
-Campos por acontecimiento: identificador, tipo, tiempo simulado, entidad relacionada, habitación relacionada, datos adicionales. Transporte y esquema definitivo: [API.md](./API.md).
+Campos por acontecimiento (v0, en el alambre: `GET /api/world` → `acontecimientos`): `tiempo` (segundos **simulados** al ocurrir — al acabar el tick que lo provocó; las acciones usan el tiempo corriente), `codigo`, `sala` y/o `maquina` según proceda, `mensaje` opcional. Historial **FIFO acotado a 120** entradas (las viejas se descartan).
 
 **Regla anti-spam:** solo se registra la **transición** (la bomba pasa a inactiva una vez), nunca el mismo acontecimiento repetido en cada paso si el estado no cambió de forma significativa.

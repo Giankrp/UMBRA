@@ -96,10 +96,13 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
   "config": { "...": "la normalizada del último generate" },
   "tiempoSimulado": 0,
   "salas": [
-    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 4], "nivelAgua": 0.3 }
+    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3 }
   ],
   "maquinas": [
-    { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 1.5707963, "estado": "apagada" }
+    { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "apagada" }
+  ],
+  "acontecimientos": [
+    { "tiempo": 120, "codigo": "sala-anegada", "sala": "h2", "mensaje": "la sala alcanza el nivel máximo de agua" }
   ]
 }
 ```

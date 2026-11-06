@@ -494,7 +494,7 @@ func TestAccionEntidadYDesague(t *testing.T) {
 	}
 }
 
-// Dos servidores con la MISMA secuencia de operaciones terminan en el mismo
+// Dos servidores con la misma secuencia de operaciones terminan en el mismo
 // estado exacto — la reproducibilidad cruza el tick y las acciones también.
 func TestReproduccionConSimulacion(t *testing.T) {
 	secuencia := func() respuestaMundo {
@@ -514,5 +514,48 @@ func TestReproduccionConSimulacion(t *testing.T) {
 	a, b := secuencia(), secuencia()
 	if !reflect.DeepEqual(a, b) {
 		t.Error("dos mundos con la misma semilla y operación divergieron")
+	}
+}
+
+// Los acontecimientos viajan en la vista: array vacío al nacer (nunca null),
+// uno solo por anegación y el de la acción del usuario.
+func TestAcontecimientosEnVista(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+	postGenerar(t, srv.URL, `{"numHabitaciones":2,"semilla":3}`)
+
+	mundo := getMundo(t, srv.URL)
+	if mundo.Acontecimientos == nil || len(mundo.Acontecimientos) != 0 {
+		t.Fatalf("historial inicial: %#v, want lista vacía no-nil", mundo.Acontecimientos)
+	}
+
+	// 300 s de fuga: ambas salas suben y se anegan → exactamente 2 avisos.
+	post(t, srv.URL+"/api/world/tick", `{"segundos":300}`)
+	mundo = getMundo(t, srv.URL)
+	anegadas := 0
+	for _, a := range mundo.Acontecimientos {
+		if a.Codigo == "sala-anegada" {
+			anegadas++
+		}
+	}
+	if anegadas != 2 {
+		t.Fatalf("avisos de anegación: %d, want 2 (uno por sala, no por tick): %v", anegadas, mundo.Acontecimientos)
+	}
+
+	// tick extra sin transición: no repite.
+	post(t, srv.URL+"/api/world/tick", `{"segundos":60}`)
+	if got := len(getMundo(t, srv.URL).Acontecimientos); got != 2 {
+		t.Errorf("historial tras tick sin transición: %d, want 2", got)
+	}
+
+	// Acción sobre la primera máquina → un evento más.
+	primera := mundo.Maquinas[0].ID
+	post(t, srv.URL+"/api/entities/"+primera+"/action", `{"accion":"encender"}`)
+	final := getMundo(t, srv.URL)
+	if len(final.Acontecimientos) != 3 {
+		t.Fatalf("historial tras acción: %d, want 3: %v", len(final.Acontecimientos), final.Acontecimientos)
+	}
+	if ultimo := final.Acontecimientos[2]; ultimo.Codigo != "maquina-encendida" || ultimo.Maquina != primera {
+		t.Errorf("evento de acción: %+v", ultimo)
 	}
 }

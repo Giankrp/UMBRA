@@ -22,6 +22,7 @@ import (
 	"sort"
 	"sync"
 
+	"github.com/Giankrp/umbra/engine/internal/events"
 	"github.com/Giankrp/umbra/engine/internal/generator"
 	"github.com/Giankrp/umbra/engine/internal/simulation"
 	"github.com/Giankrp/umbra/engine/internal/world"
@@ -71,11 +72,12 @@ type maquinaVista struct {
 }
 
 type respuestaMundo struct {
-	Config           generator.Config `json:"config"`
-	Maquinas         []maquinaVista   `json:"maquinas"`
-	Salas            []salaVista      `json:"salas"`
-	TiempoSimulado   int64            `json:"tiempoSimulado"`
-	VersionGenerador string           `json:"versionGenerador"`
+	Acontecimientos  []events.Acontecimiento `json:"acontecimientos"`
+	Config           generator.Config        `json:"config"`
+	Maquinas         []maquinaVista          `json:"maquinas"`
+	Salas            []salaVista             `json:"salas"`
+	TiempoSimulado   int64                   `json:"tiempoSimulado"`
+	VersionGenerador string                  `json:"versionGenerador"`
 }
 
 // New construye el router HTTP del motor sobre SU PROPIO multiplexor:
@@ -241,6 +243,7 @@ func vista(m *world.Mundo) respuestaMundo {
 		TiempoSimulado:   m.TiempoSimulado,
 		Salas:            make([]salaVista, 0, len(m.Salas)),
 		Maquinas:         make([]maquinaVista, 0, len(m.Maquinas)),
+		Acontecimientos:  append(make([]events.Acontecimiento, 0, len(m.Acontecimientos)), m.Acontecimientos...),
 	}
 	for _, s := range m.Salas {
 		resp.Salas = append(resp.Salas, salaVista{ID: s.ID, Tipo: s.Tipo, BBox: s.BBox, NivelAgua: s.NivelAgua})

@@ -18,6 +18,7 @@ import (
 	"math"
 	"sort"
 
+	"github.com/Giankrp/umbra/engine/internal/events"
 	"github.com/Giankrp/umbra/engine/internal/world"
 )
 
@@ -64,8 +65,23 @@ func Avanzar(m *world.Mundo, segundos int64) error {
 
 	for _, id := range idsDeSalas(m) {
 		s := m.Salas[id]
+		antes := s.NivelAgua
 		variacion := (FugaPorSegundo - float64(drenaje[id])*BombeoPorSegundo) * float64(segundos)
 		s.NivelAgua = math.Min(1.0, math.Max(0.0, s.NivelAgua+variacion))
+		// Acontecimientos SOLO en la transición (una vez al cruzar el umbral),
+		// con el tiempo simulado resultante del tick.
+		if s.NivelAgua == 1.0 && antes < 1.0 {
+			events.Registrar(&m.Acontecimientos, events.Acontecimiento{
+				Tiempo: m.TiempoSimulado + segundos, Codigo: events.SalaAnegada, Sala: id,
+				Mensaje: "la sala alcanza el nivel máximo de agua",
+			})
+		}
+		if s.NivelAgua == 0.0 && antes > 0 {
+			events.Registrar(&m.Acontecimientos, events.Acontecimiento{
+				Tiempo: m.TiempoSimulado + segundos, Codigo: events.SalaSecada, Sala: id,
+				Mensaje: "la sala queda completamente seca",
+			})
+		}
 	}
 
 	m.TiempoSimulado += segundos
@@ -87,9 +103,12 @@ func Actuar(m *world.Mundo, id, accion string) error {
 		case world.EntidadRota:
 			return fmt.Errorf("%w: %s está rota", ErrAccionNoPermitida, id)
 		case world.EntidadEncendida:
-			return nil
+			return nil // idempotente: sin cambio, sin acontecimiento
 		default:
 			e.Estado = world.EntidadEncendida
+			events.Registrar(&m.Acontecimientos, events.Acontecimiento{
+				Tiempo: m.TiempoSimulado, Codigo: events.MaquinaEncendida, Sala: e.SalaID, Maquina: id,
+			})
 			return nil
 		}
 	case AccionApagar:
@@ -100,6 +119,9 @@ func Actuar(m *world.Mundo, id, accion string) error {
 			return nil
 		default:
 			e.Estado = world.EntidadApagada
+			events.Registrar(&m.Acontecimientos, events.Acontecimiento{
+				Tiempo: m.TiempoSimulado, Codigo: events.MaquinaApagada, Sala: e.SalaID, Maquina: id,
+			})
 			return nil
 		}
 	default:
