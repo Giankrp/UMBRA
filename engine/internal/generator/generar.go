@@ -27,7 +27,7 @@ func GenerarPlano(cfg Config) (Plano, error) {
 
 	salas, huecos := generarGrafo(cfg, sec)
 	cols := derivarColocaciones(salas, huecos, cfg.Deterioro, sec)
-	ents := generarEntidades(salas, sec)
+	ents := generarEntidades(salas, huecos, sec)
 
 	habs := make([]Habitacion, 0, len(salas))
 	for _, s := range salas {
@@ -257,7 +257,8 @@ func validar(p Plano, huecos []hueco) error {
 	if puertas != len(huecos) {
 		return fmt.Errorf("%d módulos de puerta, se esperaban %d (una por conexión)", puertas, len(huecos))
 	}
-	// Entidades: ID único, habitación existente y posición DENTRO de su sala.
+	// Entidades: ID único, habitación existente, posición DENTRO de su sala y
+	// NUNCA en la celda frente a una conexión (invariante de paso libre).
 	seenID := make(map[string]bool, len(p.Entidades))
 	for _, e := range p.Entidades {
 		if seenID[e.ID] {
@@ -272,6 +273,11 @@ func validar(p Plano, huecos []hueco) error {
 		if e.Posicion[0] < x0 || e.Posicion[0] > x0+w || e.Posicion[2] < z0 || e.Posicion[2] > z0+d {
 			return fmt.Errorf("entidad %s fuera de %s: (%.1f, %.1f) ∉ bbox %v",
 				e.ID, e.Habitacion, e.Posicion[0], e.Posicion[2], box)
+		}
+		r := rectFromBBox(box)
+		celda := [2]int{int(math.Floor(e.Posicion[0] / reticula)), int(math.Floor(e.Posicion[2] / reticula))}
+		if celdasProhibidas(r, huecos)[celda] {
+			return fmt.Errorf("entidad %s en celda frente a una puerta de %s", e.ID, e.Habitacion)
 		}
 	}
 	return nil

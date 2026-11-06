@@ -1,6 +1,7 @@
 package generator
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"testing"
@@ -202,5 +203,107 @@ func TestPlanoMultiSalaDeterminista(t *testing.T) {
 	}
 	if !reflect.DeepEqual(a, b) {
 		t.Fatal("dos planos con config idéntica divergieron")
+	}
+}
+
+// Criterio de cierre de la Fase 3 (docs/ROADMAP.md): "distintas semillas →
+// instalaciones distintas". Barrido de 60 semillas con la misma config: todas
+// las firmas (recuentos + posiciones + tintes) deben ser distintas entre sí.
+func TestDistintasSemillasInstalacionesDistintas(t *testing.T) {
+	firmas := map[string]int{}
+	for semilla := range 60 {
+		cfg := configBase(t)
+		cfg.NumHabitaciones = 5
+		cfg.TamanioHabitaciones = tamanioMedio
+		cfg.Deterioro = 0.6
+		cfg.Semilla = uint64(semilla)
+		plano, err := GenerarPlano(cfg)
+		if err != nil {
+			t.Fatalf("semilla %d: %v", semilla, err)
+		}
+		firma := fmt.Sprintf("%v", plano.Colocaciones) + fmt.Sprintf("%v", plano.Entidades)
+		if previa, visto := firmas[firma]; visto {
+			t.Fatalf("semillas %d y %d produjeron la MISMA instalación", previa, semilla)
+		}
+		firmas[firma] = semilla
+	}
+}
+
+// --- E4: máquinas nunca frente a una puerta ---
+
+// La función de bloqueo, caso unitario con las cuatro paredes de una sala
+// 2×1: cada hueco bloquea la celda contigua POR DENTRO de la sala (línea
+// oeste → columna x; línea este → última columna; sur/norte análogos en filas).
+func TestCeldasProhibidasUnitario(t *testing.T) {
+	r := rectArea{x: 0, z: 0, w: 2, d: 1}
+	huecos := []hueco{
+		{eje: "x", fijo: 0, puerta: 0}, // muro oeste
+		{eje: "x", fijo: 2, puerta: 0}, // muro este → celda (1,0)
+		{eje: "z", fijo: 0, puerta: 0}, // muro sur → celda (0,0)
+		{eje: "z", fijo: 1, puerta: 1}, // muro norte → celda (1,0)
+	}
+	got := celdasProhibidas(r, huecos)
+	queridas := [][2]int{{0, 0}, {1, 0}}
+	for _, q := range queridas {
+		if !got[q] {
+			t.Errorf("celda %v debería estar prohibida, map: %v", q, got)
+		}
+	}
+	if len(got) != 2 {
+		t.Errorf("se esperaban 2 celdas prohibidas, got %d: %v", len(got), got)
+	}
+}
+
+// Barrido: ni una sola entidad en la celda de paso de una puerta, sobre
+// muchas semillas×salas (validar() ya lo rechaza con error → cualquier
+// regresión en la exclusión revienta el plano y el test lo pilla).
+func TestEntidadesNuncaFrenteAPuerta(t *testing.T) {
+	for n := 2; n <= 6; n++ {
+		for semilla := range 80 {
+			cfg := configBase(t)
+			cfg.NumHabitaciones = n
+			cfg.TamanioHabitaciones = tamanioMedio
+			cfg.Deterioro = 0.6
+			cfg.Semilla = uint64(semilla)
+
+			plano, err := GenerarPlano(cfg)
+			if err != nil {
+				t.Fatalf("n=%d semilla=%d: %v", n, semilla, err)
+			}
+			// Comprobación EXPLÍCITA (además del gate de validar): a partir
+			// de las propias colocaciones wall-door se derivan las celdas de
+			// paso y se exige que ninguna entidad esté en ellas.
+			for _, e := range plano.Entidades {
+				for _, d := range plano.Colocaciones {
+					if d.Modulo != "wall-door" {
+						continue
+					}
+					for _, h := range plano.Habitaciones {
+						if h.ID != e.Habitacion {
+							continue
+						}
+						r := rectFromBBox(h.BBox)
+						var prohibida [2]int
+						switch {
+						case d.Yaw == 0 && int(math.Round(d.Posicion[2]/reticula)) == r.z: // sur
+							prohibida = [2]int{int(math.Round(d.Posicion[0]/reticula - 0.5)), r.z}
+						case d.Yaw == 0 && int(math.Round(d.Posicion[2]/reticula)) == r.z+r.d: // norte
+							prohibida = [2]int{int(math.Round(d.Posicion[0]/reticula - 0.5)), r.z + r.d - 1}
+						case d.Yaw != 0 && int(math.Round(d.Posicion[0]/reticula)) == r.x: // oeste
+							prohibida = [2]int{r.x, int(math.Round(d.Posicion[2]/reticula - 0.5))}
+						case d.Yaw != 0 && int(math.Round(d.Posicion[0]/reticula)) == r.x+r.w: // este
+							prohibida = [2]int{r.x + r.w - 1, int(math.Round(d.Posicion[2]/reticula - 0.5))}
+						default:
+							continue // la puerta no está en las paredes de esta sala
+						}
+						celdaEntidad := [2]int{int(math.Floor(e.Posicion[0] / reticula)), int(math.Floor(e.Posicion[2] / reticula))}
+						if celdaEntidad == prohibida {
+							t.Fatalf("n=%d semilla=%d: %s en celda de paso frente a puerta de %s",
+								n, semilla, e.ID, h.ID)
+						}
+					}
+				}
+			}
+		}
 	}
 }

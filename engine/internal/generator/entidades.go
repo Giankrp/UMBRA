@@ -24,10 +24,34 @@ var perfilesPorTipo = map[string][]perfilEntidad{
 	"habitacion-generica": {{tipo: "deposito", min: 0, max: 1}},
 }
 
-// generarEntidades coloca las entidades de todas las salas. Orden canónico de
-// consumo del PRNG (determinismo): salas en el orden del grafo → perfil en el
-// orden declarado → recuento → por entidad: celda y giro.
-func generarEntidades(salas []salaColocada, sec *Secuencia) []Entidad {
+// celdasProhibidas: las celdas inmediatamente adyacentes a cada hueco por el
+// lado de ESTA sala — una máquina delante de una puerta bloquearía el paso
+// (invariante: docs/PROCEDURAL-GENERATION.md, "objetos dentro de sus límites").
+// Índices de celda GLOBAL (columna, fila), no locales a la sala.
+func celdasProhibidas(r rectArea, huecos []hueco) map[[2]int]bool {
+	prohibidas := map[[2]int]bool{}
+	for _, h := range huecos {
+		switch {
+		case h.eje == "x" && h.fijo == r.x: // pared oeste de la sala
+			prohibidas[[2]int{r.x, h.puerta}] = true
+		case h.eje == "x" && h.fijo == r.x+r.w: // pared este
+			prohibidas[[2]int{r.x + r.w - 1, h.puerta}] = true
+		case h.eje == "z" && h.fijo == r.z: // pared sur
+			prohibidas[[2]int{h.puerta, r.z}] = true
+		case h.eje == "z" && h.fijo == r.z+r.d: // pared norte
+			prohibidas[[2]int{h.puerta, r.z + r.d - 1}] = true
+		}
+	}
+	return prohibidas
+}
+
+// generarEntidades coloca las entidades de todas las salas, excluyendo las
+// celdas frente a puertas. Orden canónico de consumo del PRNG (determinismo):
+// salas en el orden del grafo → perfil en el orden declarado → recuento → por
+// entidad: celda y giro. Si una sala no tiene celdas libres (todo frente a
+// puertas), se colocan menos máquinas que el recuento sorteado — determinista
+// y sin error: es una consecuencia geométrica legítima de salas diminutas.
+func generarEntidades(salas []salaColocada, huecos []hueco, sec *Secuencia) []Entidad {
 	ents := make([]Entidad, 0, len(salas))
 	n := 0
 	for _, s := range salas {
@@ -37,20 +61,23 @@ func generarEntidades(salas []salaColocada, sec *Secuencia) []Entidad {
 		}
 		// Celdas libres de la sala como lista ordenada; cada entidad consume
 		// una sin repetición (sin dos máquinas en el mismo centro de celda).
-		celdas := make([][2]float64, 0, s.rect.w*s.rect.d)
-		for cz := range s.rect.d {
-			for cx := range s.rect.w {
-				celdas = append(celdas, [2]float64{
-					(float64(s.rect.x) + float64(cx) + 0.5) * reticula,
-					(float64(s.rect.z) + float64(cz) + 0.5) * reticula,
-				})
+		prohibidas := celdasProhibidas(s.rect, huecos)
+		type celda struct{ cx, cz int } // índices GLOBALES de columna/fila
+		celdas := make([]celda, 0, s.rect.w*s.rect.d)
+		for cz := 0; cz < s.rect.d; cz++ {
+			for cx := 0; cx < s.rect.w; cx++ {
+				gx, gz := s.rect.x+cx, s.rect.z+cz
+				if prohibidas[[2]int{gx, gz}] {
+					continue
+				}
+				celdas = append(celdas, celda{gx, gz})
 			}
 		}
 		for _, p := range perfis {
 			recuento := sec.EnteroEntre(p.min, p.max)
 			for k := 0; k < recuento && len(celdas) > 0; k++ {
 				i := sec.EnteroEntre(0, len(celdas)-1)
-				celda := celdas[i]
+				c := celdas[i]
 				celdas[i] = celdas[len(celdas)-1] // retirar sin reordenar el resto
 				celdas = celdas[:len(celdas)-1]
 				n++
@@ -58,7 +85,7 @@ func generarEntidades(salas []salaColocada, sec *Secuencia) []Entidad {
 					ID:         "e" + itoa(n),
 					Tipo:       p.tipo,
 					Habitacion: s.id,
-					Posicion:   [3]float64{celda[0], 0, celda[1]},
+					Posicion:   [3]float64{(float64(c.cx) + 0.5) * reticula, 0, (float64(c.cz) + 0.5) * reticula},
 					Yaw:        float64(sec.EnteroEntre(0, 3)) * yawLateral,
 				})
 			}

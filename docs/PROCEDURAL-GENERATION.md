@@ -78,7 +78,7 @@ Config + semilla + versión del generador iguales → resultado lógico idéntic
 
 ## Validación del resultado (invariantes mínimos)
 
-Sin habitaciones/IDs duplicados · sin posiciones incompatibles · conexiones hacia habitaciones existentes · puertas ↔ conexiones válidas · punto de inicio accesible · habitaciones principales alcanzables · IDs de entidad únicos · objetos dentro de sus límites permitidos.
+Sin habitaciones/IDs duplicados · sin posiciones incompatibles · conexiones hacia habitaciones existentes · puertas ↔ conexiones válidas · punto de inicio accesible · habitaciones principales alcanzables · IDs de entidad únicos · objetos dentro de sus límites permitidos · **ninguna entidad en la celda contigua a una conexión** (paso libre por construcción, E4).
 
 Si el resultado es inválido: corregir, regenerar con límite de intentos o devolver un error comprensible. **Nunca bucle infinito** persiguiendo el edificio perfecto.
 
