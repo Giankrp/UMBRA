@@ -10,7 +10,7 @@ Orden de ejecución, criterio de finalización por fase y funciones opcionales. 
 |---|---|---|---|
 | 1 | **Fundamentos** | Repo, Go modules, app Nuxt, TypeScript + Three.js configurados | Frontend y backend arrancan por separado; `GET /api/health` responde y la página inicial lo comprueba; comandos de ejecución documentados — ✅ **cerrada 2026-10-27** |
 | 2 | **Primer entorno 3D** | Escena básica, cámara + luces + OrbitControls, habitación con primitivas, primeros `.glb` modelados y verificados | Una habitación tridimensional se ve y se puede inspeccionar desde el navegador — ✅ **cerrada 2026-10-31** (kit arquitectónico + materiales CC0 por nombre + tinte por instancia; prueba de carga: 0,42 MB, sin tirones — [ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md)) |
-| 3 | **Generación procedural** | Config del generador, PRNG con semilla, grafo + posiciones + conexiones + ensamblaje, maquinaria, validación, regeneración | Distintas semillas → instalaciones distintas; misma semilla → mismo resultado en la misma versión; invariantes validados |
+| 3 | **Generación procedural** | Config del generador, PRNG con semilla, grafo + posiciones + conexiones + ensamblaje, maquinaria, validación, regeneración | Distintas semillas → instalaciones distintas; misma semilla → mismo resultado en la misma versión; invariantes validados — ✅ **cerrada 2026-11-06** (29 tests: determinismo por semilla y variedad entre 60 semillas, invariantes auto-validados con rechazo 500, grafo de anexión con puertas, maquinaria colocada nunca frente a huecos; verificado también por HTTP — [ADR-0006](./decisions/0006-generacion-en-motor.md)) |
 | 4 | **Simulación básica** | Modelo de mundo en Go, generador eléctrico, bomba, fugas, acumulación de agua, pasos temporales, acontecimientos, pruebas unitarias | La simulación corre sin abrir el visor y produce resultados comprobables |
 | 5 | **Integración visual** | Estado por HTTP, frontend conectado a la API, estados visuales, agua, controles, historial, errores de conexión | Al detener una bomba, el agua evoluciona según las reglas del backend y el visor lo refleja |
 | 6 | **Pulido y publicación** | Materiales e iluminación mejorados, deterioro visual, corrección de errores de generación, optimización de assets, documentación, demo pública, vídeo | Otra persona abre el proyecto, lo ejecuta siguiendo las instrucciones y entiende qué problema resuelve |
@@ -19,7 +19,7 @@ Dependencia: cada fase se apoya en la anterior. Fase 1–2 construyen la base t�
 
 ## Funciones opcionales (semanas extra — nunca retrasan el MVP)
 
-Guardar/cargar configuraciones · snapshots del mundo · reproducción de una simulación · comparación de estados · más tipos de instalaciones · exportación de escenas a Blender · navegación en primera persona · sistema de deterioro más complejo · persistencia con SQLite. Decisión de introducción: vía [ARCHITECTURE.md](./ARCHITECTURE.md) (decisiones abiertas) y ADR si aplica.
+Guardar/cargar configuraciones · snapshots del mundo · reproducción de una simulación · comparación de estados · más tipos de instalaciones · exportación de escenas a Blender · navegación en primera persona · sistema de deterioro más complejo · persistencia con SQLite. La **capa de cámaras** (presets de vista: planta, sala, entidad; primera persona como uno más) se especifica en [FRONTEND.md](./FRONTEND.md). Decisión de introducción: vía [ARCHITECTURE.md](./ARCHITECTURE.md) (decisiones abiertas) y ADR si aplica.
 
 ## Entregable de presentación (portfolio)
 

@@ -32,7 +32,21 @@ Ciclo de vida con Nuxt (SSR):
 - Un único renderizador: nada de crear renderizadores nuevos en cada actualización reactiva.
 - Al desmontar el componente: dispose de geometrías, materiales y texturas de su propiedad.
 
-Cámara: perspectiva con `OrbitControls` (MVP). La navegación en primera persona es funcionalidad futura ([ROADMAP.md](./ROADMAP.md)).
+Cámara: perspectiva con `OrbitControls` (MVP actual: órbita libre con amortiguación, zoom y pan). La navegación en primera persona es funcionalidad futura ([ROADMAP.md](./ROADMAP.md), opcional).
+
+### Capa de cámaras (previsto — decisión de momento, no de si)
+
+La inspección y el vídeo de demo necesitarán varios puntos de vista; se concibe como **una capa de presets sobre la misma escena**, no como renderizadores separados:
+
+| Preset | Encuadre | Uso |
+|---|---|---|
+| `orbita` (actual) | OrbitControls sobre el centro del plano | default de trabajo |
+| `planta` | ortográfica cenital, sin perspectiva | lectura del grafo completo (como la planta de verificación de Blender) |
+| `sala <id>` | target en el centro de la bbox de la sala, distancia según tamaño | inspección habitación a habitación (atracción fuerte para demo/vídeo) |
+| `entidad <id>` | target en la posición de la máquina | foco en generador/bomba/estado |
+| `primera persona` | pointer-lock + colisión con muros | opcional post-MVP — solo con necesidad demostrada |
+
+Reglas de diseño: el preset es **estado de UI, nunca del mundo** (el motor no sabe qué cámara mira el usuario); los targets se derivan de datos del plano (bboxes/entidades), sin coordenadas hardcodeadas; cambiar de preset no recompone la escena (misma `Scene`, misma geometría — solo `camera`/`controls`). Implementación prevista: botón/atajo por preset en la barra del visor en cuanto haya UI real de selección (con la Fase 5, donde el estado pide inspección por sala).
 
 ## Carga de modelos y sincronización entidad ↔ visual
 
