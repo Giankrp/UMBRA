@@ -38,7 +38,7 @@ onMounted(async () => {
         }}
       </span>
       <span v-if="avisoMateriales" class="umbra-aviso">visor: {{ avisoMateriales }}</span>
-      <span class="umbra-hint">fase 2 cerrada · sig. generación procedural</span>
+      <span class="umbra-hint">fase 3 · el visor consume el plano</span>
     </header>
     <main class="umbra-main">
       <ClientOnly>

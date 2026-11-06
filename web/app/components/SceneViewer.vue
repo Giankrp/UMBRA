@@ -1,16 +1,35 @@
 <script setup lang="ts">
-// Visor 3D de UMBRA (Fase 2, Paso 5) — habitación completa con módulos GLB y
-// materiales texturizados por nombre.
+// Visor 3D de UMBRA (Fase 3, Paso 5) — ensambla el plano que genera el motor.
 // Reglas aplicadas (docs/FRONTEND.md): inicialización solo en cliente, un único
-// renderer, dispose completo de recursos al desmontar y fallback a primitivas
-// cuando un modelo no está disponible.
+// renderer, dispose completo al desmontar, fallback a primitivas cuando un
+// modelo o el propio plano no está disponible — y degradación visible (nunca
+// escena vacía en silencio).
 // `ref`, `onMounted`, `onBeforeUnmount` y `<SceneViewer />` llegan
 // auto-importados por Nuxt — no se declaran a mano.
 // `Tres` es solo de TIPOS (import type: cero runtime, seguro en SSR); los
 // módulos reales de three se importan dinámicamente dentro de onMounted.
 import type * as Tres from "three";
 
+// Interfaz del plano JSON del motor (contrato: docs/API.md).
+interface ColocacionPlano {
+  habitacion: string;
+  material?: string;
+  modulo: string;
+  posicion: [number, number, number];
+  tinte?: [number, number, number];
+  yaw: number;
+}
+
 const container = ref<HTMLDivElement | null>(null);
+
+// Estado del control de regeneración (setup scope: la plantilla lo necesita).
+const semilla = ref(7);
+const estadoPlano = ref<"listo" | "cargando" | "error">("cargando");
+const mensajePlano = ref("");
+let llamarRegenerar: (() => void) | null = null;
+const regenerar = () => {
+  llamarRegenerar?.();
+};
 
 let teardown: (() => void) | null = null;
 let cancelled = false;
@@ -20,7 +39,7 @@ onMounted(async () => {
   if (!el) return;
 
   // Importación dinámica: three no se evalúa ni se descarga en el servidor
-  // (SSR); solo en el cliente al montar elvisor.
+  // (SSR); solo en el cliente al montar el visor.
   const THREE = await import("three");
   const { OrbitControls } = await import("three/addons/controls/OrbitControls.js");
   const { GLTFLoader } = await import("three/addons/loaders/GLTFLoader.js");
@@ -30,7 +49,9 @@ onMounted(async () => {
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  renderer.setSize(el.clientWidth, Math.max(el.clientHeight, 1));
+  // Ancho/alto mínimos de 1 px: un clienteWidth 0 daría aspect 0 y una
+  // proyección degenerada (todo fuera del frustum = escena "vacía").
+  renderer.setSize(Math.max(el.clientWidth, 1), Math.max(el.clientHeight, 1));
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -38,7 +59,7 @@ onMounted(async () => {
 
   const camera = new THREE.PerspectiveCamera(
     50,
-    el.clientWidth / Math.max(el.clientHeight, 1),
+    Math.max(el.clientWidth, 1) / Math.max(el.clientHeight, 1),
     0.1,
     100,
   );
@@ -54,16 +75,12 @@ onMounted(async () => {
   keyLight.position.set(3, 5, 2);
   scene.add(keyLight);
 
-  // --- Materiales texturizados por nombre (Fase 2, Paso 5) ---
-  // Los GLB viajan con materiales planos; sus NOMBRES (ADR-0003) son la chave:
-  // si existe un set en /textures/<nombre>/, cada malla recibe un
-  // MeshStandardMaterial con albedo + normal + roughness. El albedo es sRGB
-  // (color percibido); normal y roughness son datos lineales. Si el set no
-  // carga, se conservan los materiales planos del GLB — degradación clara,
-  // nunca escena rota (FRONTEND.md). Cada malla recibe SU instancia del
-  // material (compartiendo las texturas): es el desacoplamiento que el tinte
-  // por instancia necesitará en el paso 6.
+  // --- Materiales texturizados por nombre (docs/decisions/0005-*.md) ---
+  // Se cargan UNA vez y viven en el visor (no en el plano): regenerar el plano
+  // reutiliza las mismas texturas compartidas. Si el set no carga, se conservan
+  // los materiales planos del GLB — degradación clara (FRONTEND.md).
   const materialesPorNombre = new Map<string, () => Tres.MeshStandardMaterial>();
+  const texturas: Tres.Texture[] = [];
   try {
     const cargadorTexturas = new THREE.TextureLoader();
     const [albedo, normal, rugosidad] = await Promise.all([
@@ -71,7 +88,8 @@ onMounted(async () => {
       cargadorTexturas.loadAsync("/textures/concrete-rough/normal.jpg"),
       cargadorTexturas.loadAsync("/textures/concrete-rough/roughness.jpg"),
     ]);
-    for (const textura of [albedo, normal, rugosidad]) {
+    texturas.push(albedo, normal, rugosidad);
+    for (const textura of texturas) {
       textura.wrapS = THREE.RepeatWrapping;
       textura.wrapT = THREE.RepeatWrapping;
       textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -88,9 +106,6 @@ onMounted(async () => {
         }),
     );
   } catch (error) {
-    // Degradación explícita (FRONTEND.md): el fallo se sabe en la superficie,
-    // no solo en la consola — el visor anota el estado vía el indicador de
-    // salud del motor en app.vue (el material plano del GLB sigue visible).
     globalThis.dispatchEvent(
       new CustomEvent("umbra:materiales-precarios", {
         detail: `texturas no cargadas: ${error instanceof Error ? error.message : String(error)}`,
@@ -101,37 +116,20 @@ onMounted(async () => {
     );
   }
 
-  // --- Habitación de 4 × 4 m sobre la retícula, abierta a cámara ---
-  // Un GLB por módulo, colocado solo con posición + giro yaw (ADR-0003): cero
-  // escalas u offsets por pieza. Convención de ensamblaje sobre retícula (docs/
-  // PROCEDURAL-GENERATION.md): el interior de la habitación queda enrasado a la
-  // línea de retícula, el muro se apoya 0,2 m hacia fuera (cara interior sobre
-  // el borde) y cada vértice exterior con muro recibe el poste `corner-outer`
-  // (0,2 × 0,2 × 4 m). La cara abierta (+z, hacia la cámara) no lleva muro.
-  // Fallback obligatorio (docs/FRONTEND.md): si un GLB no carga, una primitiva
-  // de código equivalente (mismo pivote) ocupa su sitio.
-
+  // --- Fallback obligatorio (FRONTEND.md): primitiva equivalente por módulo
+  // del catálogo, con el MISMO pivote (ADR-0003), si el .glb no está. ---
   const primitivas = {
     "corner-outer": () => {
-      // Poste de esquina exterior 0,2 × 0,2 × 4 m; pivote en su base.
       const geo = new THREE.BoxGeometry(0.2, 4, 0.2);
       geo.translate(0, 2, 0);
       return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x75716b }));
     },
     floor: () => {
-      // Losa 4 × 4 × 0,2 m; pivote en el centro de su cara superior: top en
-      // y=0 (nivel de suelo), losa colgando hasta y=-0,2 (ADR-0003).
       const geo = new THREE.BoxGeometry(4, 0.2, 4);
       geo.translate(0, -0.1, 0);
       return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x6f6b66 }));
     },
-    "test-cube": () => {
-      const geo = new THREE.BoxGeometry(1, 1, 1);
-      geo.translate(0, 0.5, 0);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x8f96a3 }));
-    },
     "wall-door": () => {
-      // Pared 4 × 4 × 0,2 con hueco de puerta 1,2 × 2,2 m centrado (ADR-0003).
       const perfil = new THREE.Shape();
       perfil.moveTo(-2, 0);
       perfil.lineTo(2, 0);
@@ -156,99 +154,112 @@ onMounted(async () => {
     },
   };
 
-  // Tinte por instancia (Fase 2, Paso 6): multiplicador RGB sobre el material
-  // texturizado de cada pieza — mismos mapas, aspecto distinto. Valores fijos
-  // de demostración; en la Fase 3 los sorteará el PRNG del generador según el
-  // deterioro/edad de la instalación (docs/PROCEDURAL-GENERATION.md).
-  const piezas: {
-    nombre: keyof typeof primitivas;
-    posicion: [number, number, number];
-    tinte?: [number, number, number];
-    yaw: number;
-  }[] = [
-    { nombre: "floor", posicion: [0, 0, 0], yaw: 0 },
-    {
-      nombre: "wall-straight",
-      posicion: [-2.1, 0, 0],
-      tinte: [0.9, 0.87, 0.84],
-      yaw: Math.PI / 2,
-    },
-    {
-      nombre: "wall-straight",
-      posicion: [2.1, 0, 0],
-      tinte: [1.0, 1.04, 1.08],
-      yaw: Math.PI / 2,
-    },
-    { nombre: "wall-door", posicion: [0, 0, -2.1], yaw: 0 },
-    {
-      nombre: "corner-outer",
-      posicion: [-2.1, 0, -2.1],
-      tinte: [0.88, 0.88, 0.88],
-      yaw: 0,
-    },
-    {
-      nombre: "corner-outer",
-      posicion: [2.1, 0, -2.1],
-      tinte: [1.06, 1.02, 0.98],
-      yaw: 0,
-    },
-    { nombre: "test-cube", posicion: [-1, 0, 0], yaw: 0 },
-  ];
-
+  // --- Plano del motor: única fuente de lo que se ensambla aquí ---
+  // El array de piezas hardcodeado desaparece: POST /api/world/generate dice
+  // qué módulo, dónde, con qué giro, material y tinte. Regenerar = otro fetch
+  // con la semilla del control; el renderer/cámara/luces NO se reinician.
   const cargador = new GLTFLoader();
-  for (const pieza of piezas) {
-    cargador.load(
-      `/models/${pieza.nombre}.glb`,
-      (gltf) => {
-        // El componente pudo desmontarse mientras se descargaba el modelo.
-        if (cancelled || !el.isConnected) return;
-        // Swap por nombre: solo los materiales con set de texturas (p. ej.
-        // "concrete-rough"); el resto (p. ej. "steel-frame") conserva el
-        // material plano que venía en el GLB. El tinte de la pieza se aplica
-        // al material cambiado: multiplicador RGB sobre el albedo.
-        const reemplazar = (m: Tres.Material): Tres.Material => {
-          const fabrica = materialesPorNombre.get(m.name);
-          if (!fabrica) return m;
-          m.dispose();
-          const material = fabrica();
-          if (pieza.tinte) {
-            material.color.setRGB(pieza.tinte[0], pieza.tinte[1], pieza.tinte[2]);
+  let generacion = 0; // invalida cargas obsoletas si el usuario regenera rápido
+  let grupoPlano: Tres.Group | null = null;
+
+  const liberarGrupo = (grupo: Tres.Group) => {
+    // Geometrías y materiales de instancia sí; las texturas NO (compartidas,
+    // se liberan al desmontar el visor).
+    grupo.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        obj.geometry.dispose();
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => m.dispose());
+      }
+    });
+  };
+
+  const cargarPlano = async () => {
+    const mia = ++generacion;
+    estadoPlano.value = "cargando";
+    mensajePlano.value = "";
+    try {
+      const resp = await fetch("/api/world/generate", {
+        body: JSON.stringify({ numHabitaciones: 1, semilla: semilla.value }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const plano = (await resp.json()) as { colocaciones: ColocacionPlano[] };
+      if (cancelled || mia !== generacion) return;
+
+      const grupo = new THREE.Group();
+      await Promise.allSettled(
+        plano.colocaciones.map(async (col) => {
+          // Variante por NOMBRE del material del GLB (ADR-0005); col.material
+          // está reservado en el contrato hasta que existan sets alternativos.
+          // El tinte es dato del plano: multiplicador RGB por instancia.
+          const reemplazar = (m: Tres.Material): Tres.Material => {
+            const fabrica = materialesPorNombre.get(m.name);
+            if (!fabrica) return m;
+            m.dispose();
+            const material = fabrica();
+            if (col.tinte) {
+              material.color.setRGB(col.tinte[0], col.tinte[1], col.tinte[2]);
+            }
+            return material;
+          };
+          const colocar = (raiz: Tres.Object3D) => {
+            raiz.position.set(col.posicion[0], col.posicion[1], col.posicion[2]);
+            raiz.rotation.y = col.yaw;
+            grupo.add(raiz);
+          };
+          try {
+            const gltf = await cargador.loadAsync(`/models/${col.modulo}.glb`);
+            gltf.scene.traverse((obj) => {
+              if (!(obj instanceof THREE.Mesh)) return;
+              obj.material = Array.isArray(obj.material)
+                ? obj.material.map(reemplazar)
+                : reemplazar(obj.material);
+            });
+            colocar(gltf.scene);
+          } catch {
+            const fabricaPrimitiva = primitivas[col.modulo as keyof typeof primitivas];
+            if (!fabricaPrimitiva) {
+              console.warn(`[SceneViewer] módulo sin fallback: ${col.modulo}`);
+              return;
+            }
+            colocar(fabricaPrimitiva());
           }
-          return material;
-        };
-        gltf.scene.traverse((obj) => {
-          if (!(obj instanceof THREE.Mesh)) return;
-          obj.material = Array.isArray(obj.material)
-            ? obj.material.map(reemplazar)
-            : reemplazar(obj.material);
-        });
-        gltf.scene.position.set(pieza.posicion[0], pieza.posicion[1], pieza.posicion[2]);
-        gltf.scene.rotation.y = pieza.yaw;
-        scene.add(gltf.scene);
-      },
-      undefined,
-      () => {
-        if (cancelled || !el.isConnected) return;
-        console.warn(
-          `[SceneViewer] /models/${pieza.nombre}.glb no disponible; usando primitiva de código.`,
-        );
-        const primitiva = primitivas[pieza.nombre]();
-        primitiva.position.set(pieza.posicion[0], pieza.posicion[1], pieza.posicion[2]);
-        primitiva.rotation.y = pieza.yaw;
-        scene.add(primitiva);
-      },
-    );
-  }
+        }),
+      );
+
+      if (cancelled || mia !== generacion) {
+        liberarGrupo(grupo); // llegó tarde: nada de ensuciar la escena actual
+        return;
+      }
+      if (grupoPlano) {
+        scene.remove(grupoPlano);
+        liberarGrupo(grupoPlano);
+      }
+      grupoPlano = grupo;
+      scene.add(grupo);
+      estadoPlano.value = "listo";
+    } catch (error) {
+      if (cancelled || mia !== generacion) return;
+      estadoPlano.value = "error";
+      mensajePlano.value = error instanceof Error ? error.message : String(error);
+    }
+  };
+
+  llamarRegenerar = () => {
+    void cargarPlano();
+  };
+  void cargarPlano(); // primera carga: sin bloquear el resto del montaje
 
   // Rejilla de referencia de escala: 10 m con celdas de 1 m (ADR-0003). Bajo el
-  // canto de la losa (-0,25 < -0,2): a 1 mm de la cara superior del suelo las
-  // líneas sangraban a través por precisión del depth buffer.
+  // canto de la losa (-0,25 < -0,2) para que no sangre por la cara del suelo.
   const grid = new THREE.GridHelper(10, 10, 0x39424d, 0x252b33);
   grid.position.y = -0.25;
   scene.add(grid);
 
   const resize = () => {
-    const w = el.clientWidth;
+    const w = Math.max(el.clientWidth, 1);
     const h = Math.max(el.clientHeight, 1);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -263,6 +274,8 @@ onMounted(async () => {
   });
 
   teardown = () => {
+    cancelled = true;
+    generacion++; // invalida cualquier carga en vuelo
     renderer.setAnimationLoop(null);
     controls.dispose();
     resizeObserver.disconnect();
@@ -270,14 +283,10 @@ onMounted(async () => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.GridHelper) {
         obj.geometry.dispose();
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((m) => {
-          Object.values(m).forEach((value) => {
-            if (value instanceof THREE.Texture) value.dispose();
-          });
-          m.dispose();
-        });
+        mats.forEach((m) => m.dispose());
       }
     });
+    texturas.forEach((t) => t.dispose()); // compartidas: liberar una vez, al final
     renderer.dispose();
     renderer.domElement.remove();
   };
@@ -291,7 +300,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="container" class="scene-viewer" aria-label="Visor 3D de UMBRA" />
+  <div class="scene-viewer">
+    <div ref="container" class="scene-canvas" aria-label="Visor 3D de UMBRA" />
+    <div class="scene-controls">
+      <label for="semilla">semilla</label>
+      <input id="semilla" v-model.number="semilla" type="number" min="0" step="1" />
+      <button type="button" :disabled="estadoPlano === 'cargando'" @click="regenerar">
+        regenerar
+      </button>
+      <span v-if="estadoPlano === 'cargando'" class="scene-estado">generando…</span>
+      <span v-else-if="estadoPlano === 'error'" class="scene-estado scene-error">
+        motor no responde ({{ mensajePlano }})
+      </span>
+    </div>
+  </div>
 </template>
 
 <style scoped>
@@ -299,7 +321,56 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0;
 }
-.scene-viewer canvas {
+.scene-canvas {
+  position: absolute;
+  inset: 0;
+}
+.scene-canvas canvas {
   display: block;
+}
+.scene-controls {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+  background: rgba(5, 9, 9, 0.72);
+  border: 1px solid #232a33;
+  border-radius: 0.5rem;
+  color: #d8dee7;
+  font:
+    500 0.78rem/1.2 system-ui,
+    sans-serif;
+}
+.scene-controls input {
+  width: 5.5rem;
+  padding: 0.15rem 0.35rem;
+  background: #10141a;
+  border: 1px solid #2c3540;
+  border-radius: 0.35rem;
+  color: #d8dee7;
+  font: inherit;
+}
+.scene-controls button {
+  padding: 0.2rem 0.6rem;
+  background: #1b2430;
+  border: 1px solid #2c3540;
+  border-radius: 0.35rem;
+  color: #d8dee7;
+  font: inherit;
+  cursor: pointer;
+}
+.scene-controls button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.scene-estado {
+  color: #7d8794;
+}
+.scene-error {
+  color: #e06666;
 }
 </style>
