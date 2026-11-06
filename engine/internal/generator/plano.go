@@ -36,10 +36,13 @@ type Colocacion struct {
 	Tinte      []float64  `json:"tinte,omitempty"`
 }
 
-// Entidad generador, bomba, tubería… El esquema de detalle (estado,
-// conexiones) se fija cuando toque maquinaria (pipeline paso 6).
+// Entidad: máquina u objeto colocado (generador, bomba, cuadro eléctrico,
+// depósito…). En v0 solo existe su COLOCACIÓN (pipeline paso 6); el estado
+// simulado llega con la Fase 4.
 type Entidad struct {
-	ID         string `json:"id"`
-	Tipo       string `json:"tipo"`
-	Habitacion string `json:"habitacion"`
+	ID         string     `json:"id"`
+	Tipo       string     `json:"tipo"`
+	Habitacion string     `json:"habitacion"`
+	Posicion   [3]float64 `json:"posicion"`
+	Yaw        float64    `json:"yaw"`
 }

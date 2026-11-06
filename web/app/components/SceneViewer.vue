@@ -20,14 +20,42 @@ interface ColocacionPlano {
   yaw: number;
 }
 
+interface EntidadPlano {
+  habitacion: string;
+  id: string;
+  tipo: string;
+  posicion: [number, number, number];
+  yaw: number;
+}
+
+// Placeholder por tipo de entidad — TEMPORAL reglado: los GLB del conjunto
+// exigible (generador, bomba…) aún no existen; cuando lleguen, las entidades
+// seguirán la misma ruta loadAsync→fallback que las colocaciones. Caja con el
+// mismo contrato de pivote que los módulos: base apoyada en y=0 (ADR-0003).
+const cajasPorTipoEntidad: Record<string, { tam: [number, number, number]; color: number }> = {
+  bomba: { color: 0x46708a, tam: [0.6, 0.8, 0.6] },
+  "cuadro-electrico": { color: 0x3f6b4f, tam: [0.8, 1.6, 0.4] },
+  deposito: { color: 0x6b5d4f, tam: [1.0, 1.2, 1.0] },
+  generador: { color: 0x5d6673, tam: [1.2, 1.0, 0.8] },
+};
+
 const container = ref<HTMLDivElement | null>(null);
 
 // Estado del control de regeneración (setup scope: la plantilla lo necesita).
 const semilla = ref(7);
+const numSalas = ref(4);
+const deterioro = ref(0.65);
 const estadoPlano = ref<"listo" | "cargando" | "error">("cargando");
 const mensajePlano = ref("");
 let llamarRegenerar: (() => void) | null = null;
 const regenerar = () => {
+  llamarRegenerar?.();
+};
+// El dado NO es azar de escena: escoge una semilla al azar y la ESCRIBE en el
+// campo visible — la instalación sigue siendo reproble (esa semilla la
+// reproduce) y el usuario sabe siempre qué número está viendo.
+const tirarDado = () => {
+  semilla.value = Math.floor(Math.random() * 1_000_000);
   llamarRegenerar?.();
 };
 
@@ -180,12 +208,19 @@ onMounted(async () => {
     mensajePlano.value = "";
     try {
       const resp = await fetch("/api/world/generate", {
-        body: JSON.stringify({ numHabitaciones: 1, semilla: semilla.value }),
+        body: JSON.stringify({
+          deterioro: deterioro.value,
+          numHabitaciones: numSalas.value,
+          semilla: semilla.value,
+        }),
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const plano = (await resp.json()) as { colocaciones: ColocacionPlano[] };
+      const plano = (await resp.json()) as {
+        colocaciones: ColocacionPlano[];
+        entidades?: EntidadPlano[];
+      };
       if (cancelled || mia !== generacion) return;
 
       const grupo = new THREE.Group();
@@ -228,6 +263,20 @@ onMounted(async () => {
           }
         }),
       );
+
+      // Entidades: caja placeholder pivada a la base (ver cajasPorTipoEntidad).
+      for (const ent of plano.entidades ?? []) {
+        const caja = cajasPorTipoEntidad[ent.tipo] ?? {
+          color: 0x8f96a3,
+          tam: [0.6, 0.6, 0.6] as [number, number, number],
+        };
+        const geo = new THREE.BoxGeometry(caja.tam[0], caja.tam[1], caja.tam[2]);
+        geo.translate(0, caja.tam[1] / 2, 0);
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: caja.color }));
+        mesh.position.set(ent.posicion[0], ent.posicion[1], ent.posicion[2]);
+        mesh.rotation.y = ent.yaw;
+        grupo.add(mesh);
+      }
 
       if (cancelled || mia !== generacion) {
         liberarGrupo(grupo); // llegó tarde: nada de ensuciar la escena actual
@@ -305,6 +354,11 @@ onBeforeUnmount(() => {
     <div class="scene-controls">
       <label for="semilla">semilla</label>
       <input id="semilla" v-model.number="semilla" type="number" min="0" step="1" />
+      <button type="button" :disabled="estadoPlano === 'cargando'" @click="tirarDado">🎲</button>
+      <label for="salas">salas</label>
+      <input id="salas" v-model.number="numSalas" type="number" min="1" max="16" step="1" />
+      <label for="deterioro">deterioro</label>
+      <input id="deterioro" v-model.number="deterioro" type="number" min="0" max="1" step="0.05" />
       <button type="button" :disabled="estadoPlano === 'cargando'" @click="regenerar">
         regenerar
       </button>

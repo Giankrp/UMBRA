@@ -59,6 +59,9 @@ Los módulos arquitectónicos se **derivan** de la huella de cada habitación (r
 - **Muros apoyados hacia fuera:** la cara interior de cada muro queda sobre la línea del borde y el muro ocupa 0,2 m hacia fuera. Posición del muro = punto medio del borde + 0,1 m en la normal exterior; yaw según la orientación del borde.
 - **Poste en cada vértice con muro:** `corner-outer` (0,2 × 0,2 × 4 m) ocupa el cuadrado exterior del vértice: posición = vértice + (0,1, 0,1) en las direcciones exteriores. Tilta con los muros adyacentes a tope, sin caras coplanares (cero z-fighting).
 - **Puertas:** `wall-door` mantiene su losa centrada en el plano del borde (cara interior enrasada igual que un muro recto) y el marco de acero sobresale 0,06 m a cada lado — el paso visible en los encuentros con postes y muros rectos es esperado.
+- **Tabique interior = doble muro espalda con espalda:** dos salas anexas apoyan cada una SU muro hacia fuera (0,2 + 0,2 = 0,4 m de separación física); así ambas conservan el interior enrasado a la retícula. La conexión duplica el módulo `wall-door` en las dos hojas, en la MISMA celda compartida (hueco atravesado alineado).
+- **Postes solo en vértices convexos:** el cuadrado exterior del `corner-outer` no debe caer dentro del rectángulo de otra sala; en vértices cóncavos lo ocuparía el tabique vecino y la derivación los omite.
+- **Grafo de anexión (v0 del generador):** h1 en el origen; cada sala siguiente se anexa por arista a una ya colocada — conexiones = n−1, alcanzabilidad garantizada por construcción; `validar()` (sin solapes, sin módulos duplicados, puertas = 2 por conexión) es la red que lo certifica en cada plano.
 
 Validado en la Fase 2 con la habitación 4 × 4 completa en el visor (planta ortográfica con corte + vista angular).
 

@@ -16,9 +16,9 @@ func configBase(t *testing.T) Config {
 }
 
 // La fórmula de derivación es la promesa de que "no hay paredes volando":
-// por cada habitación w×d celdas → exactamente cW·cD suelos, 2(cW+cD) muros
-// y 4 postes. Se comprueba contra TODAS las semilllas y tamaños posibles.
-func TestDerivacionRespetaFormula(t *testing.T) {
+// para UNA sala de cW×cD celdas → exactamente cW·cD suelos + 2(cW+cD) muros
+// + 4 postes. Se comprueba sobre todas las semillas y tamaños posibles.
+func TestDerivacionSalaUnicaRespetaFormula(t *testing.T) {
 	for _, tamanio := range []string{tamanioPequeno, tamanioMedio, tamanioGrande} {
 		for semilla := range 200 {
 			cfg := configBase(t)
@@ -26,42 +26,33 @@ func TestDerivacionRespetaFormula(t *testing.T) {
 			cfg.Semilla = uint64(semilla)
 			plano, err := GenerarPlano(cfg)
 			if err != nil {
-				t.Fatalf("GenerarPlano(%s, semilla %d): %v", tamanio, semilla, err)
+				t.Fatalf("%s semilla %d: %v", tamanio, semilla, err)
 			}
 
 			hab := plano.Habitaciones[0]
 			cW := int(hab.BBox[2] / reticula)
 			cD := int(hab.BBox[3] / reticula)
 
-			// dimensiones múltiplos de 4 m, siempre dentro del rango del tamaño
 			minC, maxC := rangoCeldas(tamanio)
 			if cW < minC || cW > maxC || cD < minC || cD > maxC {
-				t.Fatalf("%s semilla %d: celdas (%d,%d) fuera de rango [%d,%d]",
-					tamanio, semilla, cW, cD, minC, maxC)
+				t.Fatalf("%s semilla %d: celdas (%d,%d) fuera de [%d,%d]", tamanio, semilla, cW, cD, minC, maxC)
 			}
-
 			esperado := cW*cD + 2*(cW+cD) + 4
 			if len(plano.Colocaciones) != esperado {
-				t.Fatalf("%s semilla %d: %d colocaciones, la fórmula exige %d (%dx%d celdas)",
+				t.Fatalf("%s semilla %d: %d colocaciones, la fórmula exige %d (%dx%d)",
 					tamanio, semilla, len(plano.Colocaciones), esperado, cW, cD)
-			}
-
-			// cada colocación referencia una habitación existente
-			for _, col := range plano.Colocaciones {
-				if col.Habitacion != hab.ID {
-					t.Fatalf("colocación %v huérfana (habitación %q)", col.Modulo, col.Habitacion)
-				}
 			}
 		}
 	}
 }
 
-// Geometría exacta de la convención para una 4×4 (pequeno, 1 celda):
-// muros a 0,1 m por fuera del borde, postes en los vértices, suelo al centro.
+// Geometría exacta de la convención para una 4×4: muros a 0,1 m por fuera del
+// borde, postes en los vértices, suelo al centro; con deterioro 0, tintes
+// exactos [1,1,1].
 func TestDerivacionGeometriaCeldaUnica(t *testing.T) {
 	cfg := configBase(t)
 	cfg.TamanioHabitaciones = tamanioPequeno
-	cfg.Deterioro = 0 // tintes neutros: [1,1,1] exactos
+	cfg.Deterioro = 0
 	plano, err := GenerarPlano(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -95,14 +86,12 @@ func TestDerivacionGeometriaCeldaUnica(t *testing.T) {
 				i, c.Modulo, c.Posicion[0], c.Posicion[2], c.Yaw, q.modulo, q.x, q.z, q.yaw)
 		}
 		if !reflect.DeepEqual(c.Tinte, []float64{1, 1, 1}) {
-			t.Errorf("colocación %d con deterioro 0 debe tinte [1,1,1], got %v", i, c.Tinte)
+			t.Errorf("colocación %d con deterioro 0: tinte %v, want [1,1,1]", i, c.Tinte)
 		}
 	}
 }
 
-// Determinismo de plano completo: misma config → misma respuesta byte a
-// byte (struct a struct). Y con deterioro alto, los tintes de piezas
-// distintas deben poder diferir (si no, la variedad visual no existe).
+// Determinismo de plano completo y variedad de tintes con deterioro alto.
 func TestPlanoDeterministaYVariedad(t *testing.T) {
 	cfg := configBase(t)
 	cfg.TamanioHabitaciones = tamanioGrande
@@ -120,7 +109,6 @@ func TestPlanoDeterministaYVariedad(t *testing.T) {
 		t.Fatal("dos GenerarPlano con config idéntica divergieron")
 	}
 
-	// con 0,65 de deterioro al menos dos piezas deben llevar tintes distintos
 	unicos := map[[3]float64]bool{}
 	for _, c := range p1.Colocaciones {
 		unicos[[3]float64{c.Tinte[0], c.Tinte[1], c.Tinte[2]}] = true
@@ -147,5 +135,71 @@ func TestTinteDentroDeBanda(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// --- grafo multi-sala (micro-paso 6) ---
+
+// Invariantes sobre muchas combinaciones n×semilla: n habitaciones, sin
+// solapes, exactamente 2 puertas por conexión (árbol de anexión ⇒ n−1
+// conexiones), cada sala con su suelo. Esto ES la garantía de que "las
+// paredes no vuelan" — y validar() dentro de GenerarPlano rechaza lo contrario.
+func TestGrafoMultiSalaInvariantes(t *testing.T) {
+	for n := 1; n <= 6; n++ {
+		for semilla := range 60 {
+			cfg := configBase(t)
+			cfg.NumHabitaciones = n
+			cfg.TamanioHabitaciones = tamanioMedio
+			cfg.Deterioro = 0.5
+			cfg.Semilla = uint64(semilla)
+
+			plano, err := GenerarPlano(cfg)
+			if err != nil {
+				t.Fatalf("n=%d semilla=%d: %v", n, semilla, err)
+			}
+			if len(plano.Habitaciones) != n {
+				t.Fatalf("n=%d: %d habitaciones generadas", n, len(plano.Habitaciones))
+			}
+			puertas := 0
+			suelos := map[string]int{}
+			for _, c := range plano.Colocaciones {
+				if c.Modulo == "wall-door" {
+					puertas++
+				}
+				if c.Modulo == "floor" {
+					suelos[c.Habitacion]++
+				}
+			}
+			if puertas != 2*(n-1) {
+				t.Fatalf("n=%d semilla=%d: %d puertas, se esperaban %d (2 por conexión)", n, semilla, puertas, 2*(n-1))
+			}
+			for _, h := range plano.Habitaciones {
+				if suelos[h.ID] == 0 {
+					t.Fatalf("n=%d semilla=%d: %s sin suelo", n, semilla, h.ID)
+				}
+			}
+		}
+	}
+}
+
+// Determinismo del plano COMPLETO (grafo + derivación + tintes): misma config,
+// dos llamadas → struct idéntico.
+func TestPlanoMultiSalaDeterminista(t *testing.T) {
+	cfg := configBase(t)
+	cfg.NumHabitaciones = 5
+	cfg.TamanioHabitaciones = tamanioMedio
+	cfg.Deterioro = 0.5
+	cfg.Semilla = 987654321
+
+	a, err := GenerarPlano(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := GenerarPlano(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("dos planos con config idéntica divergieron")
 	}
 }

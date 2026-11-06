@@ -66,7 +66,13 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 - `yaw`: radianes (giro alrededor de Y).
 - `material`: nombre del set CC0 (compartido por nombre, [ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md)); puede omitirse si el módulo no lleva.
 - `tinte`: `[r, g, b]` multiplicador RGB 0.5–1.5 (números del PRNG según deterioro/edad); opcional.
-- `entidades`: lista de entidades (pasos 6 del pipeline; **v0 puede devolverla vacía** hasta implementar maquinaria — esquema detalle cuando toque).
+- `entidades`: máquinas colocadas (pipeline paso 6): perfiles por tipo de sala sorteados por el PRNG — sala-de-maquinas 1–2 generadores (+0–1 depósito), almacén 1–3 depósitos, sala-electrica 1–2 cuadros, sala-de-bombas 1–2 bombas (+0–1 depósito), pasillo 0. `id` único, posición SIEMPRE dentro del rectángulo de su sala (auto-validado). Su ESTADO simulado (encendida/rota) es de la Fase 4 ([SIMULATION.md](./SIMULATION.md)).
+
+```json
+"entidades": [
+  { "id": "e1", "tipo": "generador", "habitacion": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0 }
+]
+```
 
 **Errores** — `400` config inválida (con `campo` señalado), `405` método no permitido, `500` fallo del generador (no debería ocurrir; el motor responde el formato canónico):
 
@@ -76,7 +82,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 
 **Concurrencia:** la generación reemplaza el mundo activo; dos `generate` concurrentes se ejecutan ordenados (mecanismo por decidir al implementar — regla general de arriba).
 
-**Nota v0 (Fase 3 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba. El generador (`generator.GenerarPlano`) ya **deriva** todo de la habitación: `tamanioHabitaciones` y `deterioro` (tintes) se honran; `numHabitaciones > 1`, el grafo, las conexiones (que introducen `wall-door`) y las entidades siguen pendientes de los micro-pasos siguientes — mientras tanto el plano devuelve una habitación y la config normalizada tal cual.
+**Nota v0 (Fase 3 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba. `generator.GenerarPlano` honra ya **semilla, numHabitaciones (grafo de anexión con puertas dobles), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si alguno se violara). Pendientes de micro-pasos: estado simulado de las entidades (Fase 4), tipos funcionales por simulación y variantes de material.
 
 ## Obligaciones del contrato
 
