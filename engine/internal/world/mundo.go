@@ -1,0 +1,109 @@
+// Package world porta el estado autoritativo del mundo (ADR-0001): salas con
+// nivel de agua, entidades con estado y tiempo simulado. Es DATO PURO — sin
+// HTTP, sin render y sin reglas: las transiciones viven en `simulation`
+// (ADR-0002: `world` nunca importa `simulation`, y la dirección del grafo es
+// api → simulation → world). El generador es solo la puerta de entrada: este
+// paquete recibe el plano ya validado y construye el estado inicial.
+package world
+
+import (
+	"fmt"
+
+	"github.com/Giankrp/umbra/engine/internal/generator"
+)
+
+// EstadoEntidad: vocabulario mínimo del MVP (encendida/apagada/rota). Las
+// transiciones entre estados las decide la simulación, no este paquete.
+type EstadoEntidad string
+
+const (
+	EntidadApagada   EstadoEntidad = "apagada"
+	EntidadEncendida EstadoEntidad = "encendida"
+	EntidadRota      EstadoEntidad = "rota"
+)
+
+// Sala: habitación con su estado dinámico. La geometría estática (bbox, tipo)
+// proviene del plano; NivelAgua es estado del mundo, normalizado 0–1
+// (0 = seca, 1 = anegada; docs/SIMULATION.md).
+type Sala struct {
+	ID        string
+	Tipo      string
+	BBox      [4]float64
+	NivelAgua float64
+}
+
+// Maquina: entidad colocada con su estado lógico. Referencia a la sala por ID
+// (ADR-0002: entidades referencian por ID, no por punteros).
+type Maquina struct {
+	ID       string
+	Tipo     string
+	SalaID   string
+	Posicion [3]float64
+	Yaw      float64
+	Estado   EstadoEntidad
+}
+
+// Mundo: el único estado activo en memoria (MVP, docs/API.md). El tiempo solo
+// avanza por la simulación (segundos simulados, nunca de reloj).
+type Mundo struct {
+	// Plano es la descripción estática inmutable sobre la que vive el estado
+	// (colocaciones para el visor, config normalizada para las reglas).
+	Plano generator.Plano
+
+	TiempoSimulado int64 // segundos simulados, arranca en 0
+
+	Salas    map[string]*Sala
+	Maquinas map[string]*Maquina
+}
+
+// Nuevo construye el estado inicial a partir de un plano validado: cada sala
+// nace con el agua de `inundacionInicial` de la config y cada máquina,
+// apagada. Rechaza IDs duplicados o máquinas huérfanas — si un plano llegara
+// así, es un fallo del generador y debe romperse aquí, no propagarse.
+func Nuevo(p generator.Plano) (*Mundo, error) {
+	m := &Mundo{
+		Plano:    p,
+		Salas:    make(map[string]*Sala, len(p.Habitaciones)),
+		Maquinas: make(map[string]*Maquina, len(p.Entidades)),
+	}
+	for _, h := range p.Habitaciones {
+		if _, existe := m.Salas[h.ID]; existe {
+			return nil, fmt.Errorf("world: ID de habitación duplicado %q", h.ID)
+		}
+		m.Salas[h.ID] = &Sala{
+			ID:        h.ID,
+			Tipo:      h.Tipo,
+			BBox:      h.BBox,
+			NivelAgua: p.Config.InundacionInicial,
+		}
+	}
+	for _, e := range p.Entidades {
+		if _, existe := m.Maquinas[e.ID]; existe {
+			return nil, fmt.Errorf("world: ID de entidad duplicado %q", e.ID)
+		}
+		if _, ok := m.Salas[e.Habitacion]; !ok {
+			return nil, fmt.Errorf("world: entidad %q referencia sala inexistente %q", e.ID, e.Habitacion)
+		}
+		m.Maquinas[e.ID] = &Maquina{
+			ID:       e.ID,
+			Tipo:     e.Tipo,
+			SalaID:   e.Habitacion,
+			Posicion: e.Posicion,
+			Yaw:      e.Yaw,
+			Estado:   EntidadApagada,
+		}
+	}
+	return m, nil
+}
+
+// Sala busca una sala por ID.
+func (m *Mundo) Sala(id string) (*Sala, bool) {
+	s, ok := m.Salas[id]
+	return s, ok
+}
+
+// Maquina busca una máquina por ID.
+func (m *Mundo) Maquina(id string) (*Maquina, bool) {
+	e, ok := m.Maquinas[id]
+	return e, ok
+}
