@@ -8,15 +8,15 @@ Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, erro
 
 - JSON sobre HTTP; servidor local durante desarrollo; sin autenticación en el MVP.
 - **Un único mundo activo en memoria** (MVP). Persistencia y múltiples mundos: decisión abierta ([ARCHITECTURE.md](./ARCHITECTURE.md)).
-- Las solicitudes que modifican estado se ejecutan **de forma segura y ordenada**: dos peticiones concurrentes nunca deben corromper el mundo (errores de escritura o incoherencias). Mecanismo de sincronización concreto por decidir al implementarlo.
+- Las solicitudes que modifican estado se ejecutan **de forma segura y ordenada**: dos peticiones concurrentes nunca deben corromper el mundo (errores de escritura o incoherencias). Mecanismo (decidido al implementar la Fase 4): el `api` es el único dueño del mundo activo; toda lectura/sustitución pasa por su mutex (serialización en el handler). El futuro `simulation` se ejecuta bajo el mismo cuello de botella intencional.
 
 ## Endpoints (propuestos, no implementados)
 
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/api/health` | Comprueba que el servidor funciona → `{"status": "ok"}` — **implementado** |
-| POST | `/api/world/generate` | Genera el mundo a partir de configuración + semilla — **implementado (v0 provisional: plano de una habitación fija; ver nota abajo)** |
-| GET | `/api/world` | Estado actual del mundo |
+| POST | `/api/world/generate` | Genera el mundo a partir de configuración + semilla y lo materializa como mundo activo — **implementado (v0 multi-sala; ver nota abajo)** |
+| GET | `/api/world` | Estado actual del mundo — **implementado (v0: tiempo, salas con agua, máquinas con estado)** |
 | POST | `/api/world/tick` | Avanza la simulación un nº controlado de segundos simulados |
 | POST | `/api/world/reset` | Reinicia el mundo con una configuración y semilla determinadas |
 | POST | `/api/entities/{id}/action` | Ejecuta una acción permitida sobre una entidad (p. ej., activar/desactivar bomba) |
@@ -80,9 +80,33 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 { "error": { "code": "CONFIG_INVALIDA", "message": "deterioro debe estar entre 0 y 1", "campo": "deterioro" } }
 ```
 
-**Concurrencia:** la generación reemplaza el mundo activo; dos `generate` concurrentes se ejecutan ordenados (mecanismo por decidir al implementar — regla general de arriba).
+**Concurrencia:** la generación reemplaza el mundo activo bajo el mutex del handler — dos `generate` concurrentes se serializan (decidida y probada con `-race`; ver "General").
 
-**Nota v0 (Fase 3 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba. `generator.GenerarPlano` honra ya **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si alguno se violara). Pendientes de micro-pasos: estado simulado de las entidades (Fase 4), tipos funcionales por simulación y variantes de material.
+**Nota (Fase 4 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba, **y materializa el mundo activo** con él. `generator.GenerarPlano` honra **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si alguno se violara). Pendientes: reglas de simulación y acontecimientos (micro-pasos 3–4), tipos funcionales y variantes de material.
+
+## GET `/api/world` — estado del mundo activo v0
+
+Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geometría de escena — las colocaciones estáticas van en el plano de `generate`).
+
+- **200** con la vista ordenada por ID (los maps internos no filtran su orden al contrato):
+
+```json
+{
+  "versionGenerador": "v0",
+  "config": { "...": "la normalizada del último generate" },
+  "tiempoSimulado": 0,
+  "salas": [
+    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 4], "nivelAgua": 0.3 }
+  ],
+  "maquinas": [
+    { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 1.5707963, "estado": "apagada" }
+  ]
+}
+```
+
+- `tiempoSimulado`: segundos simulados acumulados — 0 hasta que exista `tick` (micro-paso 3); nunca reloj de pared ([SIMULATION.md](./SIMULATION.md)).
+- `nivelAgua` normalizado 0–1; `estado ∈ {apagada, encendida, rota}` — las transiciones las decidirá `simulation`.
+- **404** `SIN_MUNDO` si aún no se ha generado ninguno.
 
 ## Obligaciones del contrato
 

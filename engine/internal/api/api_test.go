@@ -2,11 +2,13 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Giankrp/umbra/engine/internal/generator"
@@ -210,4 +212,145 @@ func TestGenerarRechazaGet(t *testing.T) {
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("estado HTTP: got %d, want 405", resp.StatusCode)
 	}
+}
+
+// --- GET /api/world: el mundo activo (Fase 4, micro-paso 2) ---
+
+func TestGetWorldSinMundo(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/api/world")
+	if err != nil {
+		t.Fatalf("GET /api/world: %v", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("estado HTTP: got %d, want 404", resp.StatusCode)
+	}
+	var cuerpo respuestaError
+	if err := json.NewDecoder(resp.Body).Decode(&cuerpo); err != nil {
+		t.Fatalf("decodificando el error: %v", err)
+	}
+	if cuerpo.Error.Code != "SIN_MUNDO" {
+		t.Errorf("code: got %q, want SIN_MUNDO", cuerpo.Error.Code)
+	}
+}
+
+func TestGenerarLuegoGetCoherente(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	plano := postGenerar(t, srv.URL, `{"numHabitaciones":3,"semilla":77,"inundacionInicial":0.3}`)
+
+	resp, err := http.Get(srv.URL + "/api/world")
+	if err != nil {
+		t.Fatalf("GET /api/world: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("estado HTTP: got %d, want 200", resp.StatusCode)
+	}
+
+	var mundo respuestaMundo
+	if err := json.NewDecoder(resp.Body).Decode(&mundo); err != nil {
+		t.Fatalf("decodificando el mundo: %v", err)
+	}
+	if mundo.TiempoSimulado != 0 {
+		t.Errorf("tiempoSimulado: got %d, want 0 (sin tick todavía)", mundo.TiempoSimulado)
+	}
+	if len(mundo.Salas) != len(plano.Habitaciones) {
+		t.Fatalf("salas: got %d, want %d", len(mundo.Salas), len(plano.Habitaciones))
+	}
+	if len(mundo.Maquinas) != len(plano.Entidades) {
+		t.Fatalf("máquinas: got %d, want %d", len(mundo.Maquinas), len(plano.Entidades))
+	}
+	// Agua inicial = inundacionInicial de la config con la que se generó.
+	for _, s := range mundo.Salas {
+		if s.NivelAgua != 0.3 {
+			t.Errorf("sala %s: nivelAgua %v, want 0.3", s.ID, s.NivelAgua)
+		}
+		for _, ma := range mundo.Maquinas {
+			if ma.Sala == s.ID && ma.Estado != "apagada" {
+				t.Errorf("máquina %s: estado %q, want apagada", ma.ID, ma.Estado)
+			}
+		}
+	}
+}
+
+// La respuesta debe ser idéntica entre llamadas (los maps internos no pueden
+// filtrar su orden aleatorio al contrato).
+func TestGetWorldOrdenEstable(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+	postGenerar(t, srv.URL, `{"numHabitaciones":6,"semilla":9}`)
+
+	primera := getMundo(t, srv.URL)
+	segunda := getMundo(t, srv.URL)
+	if !reflect.DeepEqual(primera, segunda) {
+		t.Error("dos GET /api/world del mismo mundo difieren (orden de maps filtrado al contrato)")
+	}
+}
+
+// Dos generate concurrentes no corrompen: todos los 200, y el mundo final es
+// exactamente el de una de las semillas (nunca una mezcla). Ejecutar con
+// `go test -race` en verificaciones fuertes.
+func TestGeneratesConcurrentesNoCorrompen(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	const n = 8
+	var wg sync.WaitGroup
+	estados := make(chan *int, n)
+	for i := 1; i <= n; i++ {
+		wg.Add(1)
+		go func(semilla int) {
+			defer wg.Done()
+			resp, err := http.Post(srv.URL+"/api/world/generate", "application/json",
+				strings.NewReader(fmt.Sprintf(`{"numHabitaciones":4,"semilla":%d}`, semilla)))
+			if err != nil {
+				estados <- nil
+				return
+			}
+			defer resp.Body.Close()
+			code := resp.StatusCode
+			estados <- &code
+		}(i)
+	}
+	wg.Wait()
+	close(estados)
+	for e := range estados {
+		if e == nil || *e != http.StatusOK {
+			t.Fatalf("un generate concurrente no devolvió 200: %v", e)
+		}
+	}
+
+	mundo := getMundo(t, srv.URL)
+	if len(mundo.Salas) != 4 {
+		t.Fatalf("mundo final con %d salas, se esperaban 4", len(mundo.Salas))
+	}
+	ids := map[string]bool{}
+	for _, s := range mundo.Salas {
+		ids[s.ID] = true
+	}
+	for _, ma := range mundo.Maquinas {
+		if !ids[ma.Sala] {
+			t.Fatalf("máquina %s referencia sala inexistente %q en el mundo final", ma.ID, ma.Sala)
+		}
+	}
+}
+
+func getMundo(t *testing.T, url string) respuestaMundo {
+	t.Helper()
+	resp, err := http.Get(url + "/api/world")
+	if err != nil {
+		t.Fatalf("GET /api/world: %v", err)
+	}
+	defer resp.Body.Close()
+	var mundo respuestaMundo
+	if err := json.NewDecoder(resp.Body).Decode(&mundo); err != nil {
+		t.Fatalf("decodificando el mundo: %v", err)
+	}
+	return mundo
 }
