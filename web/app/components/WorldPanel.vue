@@ -1,0 +1,261 @@
+<script setup lang="ts">
+// Panel de sistemas (Fase 5, paso 2): lista máquinas y acontecimientos reales
+// del backend y permite encender/apagar (POST /api/entities/{id}/action). La
+// UI solo refleja y actúa por HTTP — las reglas viven en Go (ADR-0001, y la
+// norma estricta de FRONTEND.md: nada de estados inventados).
+import type { MaquinaVista } from "~/composables/types";
+import { useMundoCompartido } from "~/composables/useMundoCompartido";
+
+const { acontecimientos, accion, accionando, errorMundo, maquinas, salas, tiempoSimulado } =
+  useMundoCompartido();
+
+const abierto = ref(true);
+const nombre = (id: string) => id.split("-")[1] ?? id;
+
+// Solo las máquinas con acción definida en el contrato v0 (encender/apagar).
+const accionables = computed(() =>
+  maquinas.value.filter((m) => m.tipo === "bomba" || m.tipo === "generador"),
+);
+
+const nivelDe = (id: string): number => salas.value.find((s) => s.id === id)?.nivelAgua ?? 0;
+
+// La etiqueta del botón la decide el ESTADO del backend, nunca un estado local.
+const puedeActuar = (m: MaquinaVista): boolean =>
+  m.estado === "encendida" || m.estado === "apagada";
+
+const etiquetaAccion = (m: MaquinaVista): string => {
+  if (m.estado === "encendida") return "apagar";
+  if (m.estado === "rota") return "rota";
+  return "encender";
+};
+
+const pedirAccion = (m: MaquinaVista) => {
+  void accion(m.id, m.estado === "encendida" ? "apagar" : "encender");
+};
+
+// El historial llega en orden cronológico (FIFO del motor); la lista técnica
+// se lee más útil con lo más reciente arriba.
+const recientes = computed(() => acontecimientos.value.toReversed());
+
+const claseEvento = (codigo: string): string => {
+  if (codigo.startsWith("sala-")) return "ep-agua";
+  return "ep-maq";
+};
+</script>
+
+<template>
+  <aside class="sys-panel">
+    <header class="sys-head">
+      <span class="sys-title">sistemas</span>
+      <span class="sys-reloj">t+{{ tiempoSimulado }} s</span>
+      <button type="button" :aria-expanded="abierto" @click="abierto = !abierto">
+        {{ abierto ? "—" : "+" }}
+      </button>
+    </header>
+    <div v-show="abierto" class="sys-body">
+      <p v-if="errorMundo" class="sys-error">{{ errorMundo }}</p>
+      <section>
+        <h3>agua por sala</h3>
+        <ul class="sys-salas">
+          <li v-for="s in salas" :key="s.id">
+            <span class="sys-id">{{ nombre(s.id) }}</span>
+            <span class="sys-barra" role="presentation">
+              <span class="sys-nivel" :style="{ width: `${Math.round(s.nivelAgua * 100)}%` }" />
+            </span>
+            <span class="sys-num">{{ Math.round(s.nivelAgua * 100) }}%</span>
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h3>máquinas</h3>
+        <ul class="sys-maq">
+          <li v-for="m in accionables" :key="m.id">
+            <span class="sys-id">{{ nombre(m.id) }}</span>
+            <span class="sys-tipo">{{ m.tipo }}</span>
+            <span class="sys-estado" :data-estado="m.estado">{{ m.estado }}</span>
+            <button
+              type="button"
+              :disabled="!puedeActuar(m) || Boolean(accionando[m.id])"
+              :title="`sala ${m.sala}`"
+              @click="pedirAccion(m)"
+            >
+              {{ accionando[m.id] ? "…" : etiquetaAccion(m) }}
+            </button>
+          </li>
+          <li v-if="accionables.length === 0" class="sys-vacio">sin generadores ni bombas</li>
+        </ul>
+      </section>
+      <section>
+        <h3>acontecimientos</h3>
+        <ol class="sys-events">
+          <li v-for="(a, i) in recientes" :key="`${a.tiempo}-${a.codigo}-${i}`">
+            <span class="sys-t">t+{{ a.tiempo }}</span>
+            <span :class="['sys-ep', claseEvento(a.codigo)]">{{ a.codigo }}</span>
+            <span class="sys-ref">
+              {{
+                [a.sala && nombre(a.sala), a.maquina && nombre(a.maquina)]
+                  .filter(Boolean)
+                  .join(" · ")
+              }}
+            </span>
+          </li>
+          <li v-if="recientes.length === 0" class="sys-vacio">nada registrado aún</li>
+        </ol>
+      </section>
+    </div>
+  </aside>
+</template>
+
+<style scoped>
+.sys-panel {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 5;
+  width: 17rem;
+  background: rgba(5, 9, 9, 0.78);
+  border: 1px solid #232a33;
+  border-radius: 0.5rem;
+  color: #d8dee7;
+  font:
+    500 0.78rem/1.3 system-ui,
+    sans-serif;
+}
+.sys-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.6rem;
+}
+.sys-title {
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+.sys-reloj {
+  margin-left: auto;
+  color: #7d8794;
+}
+.sys-head button {
+  padding: 0 0.45rem;
+  background: #1b2430;
+  border: 1px solid #2c3540;
+  border-radius: 0.35rem;
+  color: #d8dee7;
+  cursor: pointer;
+  font: inherit;
+}
+.sys-body {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0 0.6rem 0.6rem;
+  max-height: calc(100vh - 8rem);
+  overflow-y: auto;
+}
+.sys-body h3 {
+  margin: 0 0 0.3rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #7d8794;
+  text-transform: uppercase;
+}
+.sys-body ul,
+.sys-body ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.25rem;
+}
+.sys-salas li,
+.sys-maq li {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.sys-id {
+  font-family: ui-monospace, monospace;
+  min-width: 1.6rem;
+}
+.sys-barra {
+  flex: 1;
+  height: 0.45rem;
+  background: #10141a;
+  border: 1px solid #2c3540;
+  border-radius: 999px;
+  overflow: hidden;
+}
+.sys-nivel {
+  display: block;
+  height: 100%;
+  background: #2f6f8f; /* el mismo azul del agua en la escena */
+}
+.sys-num {
+  min-width: 2.4rem;
+  text-align: right;
+  color: #9aa5b1;
+}
+.sys-tipo {
+  color: #9aa5b1;
+}
+.sys-estado {
+  margin-left: auto;
+}
+.sys-estado[data-estado="encendida"] {
+  color: #46c78a;
+}
+.sys-estado[data-estado="apagada"] {
+  color: #7d8794;
+}
+.sys-estado[data-estado="rota"] {
+  color: #e06666;
+}
+.sys-maq button {
+  padding: 0.12rem 0.5rem;
+  background: #1b2430;
+  border: 1px solid #2c3540;
+  border-radius: 0.35rem;
+  color: #d8dee7;
+  cursor: pointer;
+  font: inherit;
+}
+.sys-maq button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sys-events li {
+  display: flex;
+  gap: 0.45rem;
+  align-items: baseline;
+}
+.sys-t {
+  color: #7d8794;
+  font-family: ui-monospace, monospace;
+  min-width: 3.2rem;
+}
+.sys-ep {
+  font-family: ui-monospace, monospace;
+}
+.ep-agua {
+  color: #2f9fbf;
+}
+.ep-maq {
+  color: #46c78a;
+}
+.sys-ref {
+  color: #9aa5b1;
+  margin-left: auto;
+}
+.sys-vacio {
+  color: #7d8794;
+  font-style: italic;
+}
+.sys-error {
+  margin: 0;
+  padding: 0.3rem 0.5rem;
+  background: rgba(224, 102, 102, 0.12);
+  border: 1px solid #6b3030;
+  border-radius: 0.35rem;
+  color: #e06666;
+}
+</style>

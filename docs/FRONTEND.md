@@ -11,10 +11,12 @@ Herramienta de exploración técnica de instalaciones abandonadas: fondo oscuro,
 ## Pantalla principal
 
 - **Visor central** — el escenario 3D ocupa la mayor parte de la pantalla.
-- **Panel de configuración** — semilla, nº de habitaciones, tipo de instalación, deterioro, humedad inicial (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
-- **Panel de sistemas** — estado de generador, bomba, fugas, agua e iluminación.
-- **Controles de simulación** — iniciar/pausar, avanzar un paso, reiniciar, regenerar.
-- **Historial** — acontecimientos recientes con su tiempo simulado (catálogo: [SIMULATION.md](./SIMULATION.md); transporte: [API.md](./API.md)).
+- **Panel de configuración** — semilla, nº de habitaciones, tipo de instalación, deterioro, humedad inicial (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). *(v0 en la barra del visor: semilla 🎲, salas, deterioro.)*
+- **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua por sala con barra, máquinas accionables con su estado real y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda, `rota` aparece sin botón), y **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba.
+- **Controles de simulación** — iniciar/pausar, avanzar un paso, reiniciar, regenerar. *(v0: el reloj avanza solo por el sondeo del composable — pausa/paso manual cuando la UI lo pida.)*
+- **Historial** — acontecimientos recientes con su tiempo simulado (catálogo: [SIMULATION.md](./SIMULATION.md); transporte: [API.md](./API.md)). **v0 implementado** dentro del panel de sistemas.
+
+Un solo lazo de sondeo alimenta visor y panel (`composables/useMundoCompartido.ts`): POST tick + GET world cada 2 s reales, compartido, sin duplicar llamadas. Tras una acción la UI re-lee el mundo de inmediato (sin esperar al sondeo). Errores del motor: se muestran en el panel con el mensaje canónico de `docs/API.md`, nunca estados inventados.
 
 ## Comportamiento de la interfaz (estricto)
 

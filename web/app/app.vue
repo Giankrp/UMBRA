@@ -38,11 +38,12 @@ onMounted(async () => {
         }}
       </span>
       <span v-if="avisoMateriales" class="umbra-aviso">visor: {{ avisoMateriales }}</span>
-      <span class="umbra-hint">fase 3 · el visor consume el plano</span>
+      <span class="umbra-hint">fase 5 · la UI refleja y controla el mundo</span>
     </header>
     <main class="umbra-main">
       <ClientOnly>
         <SceneViewer />
+        <WorldPanel />
       </ClientOnly>
     </main>
   </div>

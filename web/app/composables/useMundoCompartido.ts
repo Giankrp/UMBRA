@@ -1,0 +1,115 @@
+// Composable del mundo en vista (Fase 5, paso 2): un único lazo de sondeo
+// — POST /api/world/tick + GET /api/world — compartido por el visor (que
+// pinta el estado) y el panel (que lo lista y pide acciones). FRONTEND.md:
+// sin llamadas duplicadas por cada cambio pequeño; el estado del backend es
+// la única fuente, aquí no se calcula ninguna regla (ADR-0001).
+import type { AcontecimientoVista, MaquinaVista, MundoVista, SalaVista } from "~/composables/types";
+
+// Estado vivo del último GET /api/world.
+const salas = ref<SalaVista[]>([]);
+const maquinas = ref<MaquinaVista[]>([]);
+const acontecimientos = ref<AcontecimientoVista[]>([]);
+const tiempoSimulado = ref(0);
+const errorMundo = ref<string | null>(null);
+// mapeo id → true mientras hay una acción en vuelo (estado de carga de la UI).
+const accionando = ref<Record<string, boolean>>({});
+
+let activo = false;
+let cronometro: number | null = null;
+let enVuelo = false;
+
+const notificarError = (error: unknown): void => {
+  // Motor caído: se refleja sin spamear la consola.
+  errorMundo.value = error instanceof Error ? error.message : String(error);
+  console.warn(`[mundo] sondeo interrumpido: ${errorMundo.value}`);
+};
+
+const refrescar = async (): Promise<void> => {
+  const resp = await fetch("/api/world");
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const m = (await resp.json()) as MundoVista;
+  salas.value = m.salas;
+  maquinas.value = m.maquinas;
+  acontecimientos.value = m.acontecimientos;
+  tiempoSimulado.value = m.tiempoSimulado;
+  errorMundo.value = null;
+};
+
+// El RELOJ del mundo lo mueve el motor; aquí solo se pide avanzar y se mira.
+// 10 s simulados cada 2 s reales es ritmo de demo — el backend no depende de
+// este intervalo (otro cliente, o ninguno, cambiaría solo la velocidad
+// percibida, nunca las reglas).
+const sondear = async (): Promise<void> => {
+  if (enVuelo) return; // un mundo lento no se apila sobre sí mismo
+  enVuelo = true;
+  try {
+    await fetch("/api/world/tick", {
+      body: JSON.stringify({ segundos: 10 }),
+      headers: { "Content-Type": "application/json" },
+      method: "POST",
+    });
+    await refrescar();
+  } catch (error) {
+    notificarError(error);
+  } finally {
+    enVuelo = false;
+  }
+};
+
+const iniciarSondeo = (): void => {
+  if (cronometro !== null) return;
+  cronometro = globalThis.setInterval(() => {
+    if (activo) void sondear();
+  }, 2000);
+};
+
+export const useMundoCompartido = () => ({
+  accion: async (id: string, accion: "encender" | "apagar") => {
+    if (accionando.value[id]) return; // un clic por máquina en vuelo, basta
+    accionando.value = { ...accionando.value, [id]: true };
+    try {
+      const resp = await fetch(`/api/entities/${id}/action`, {
+        body: JSON.stringify({ accion }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      if (!resp.ok) {
+        // El error del motor es dato: se muestra tal cual (docs/API.md).
+        const cuerpo = (await resp.json().catch(() => null)) as { error?: string } | null;
+        errorMundo.value = `en ${id}: ${cuerpo?.error ?? `HTTP ${resp.status}`}`;
+        return;
+      }
+      errorMundo.value = null;
+      await refrescar(); // el reflejo de la acción es inmediato, sin esperar el sondeo
+    } catch (error) {
+      notificarError(error);
+    } finally {
+      const { [id]: _salió, ...resto } = accionando.value;
+      accionando.value = resto;
+    }
+  },
+  accionando,
+  acontecimientos,
+  // El mundo existe desde el primer GET: tras generar (o regenerar) el plano.
+  activar: async () => {
+    activo = true;
+    try {
+      await refrescar();
+    } catch (error) {
+      notificarError(error);
+    }
+    iniciarSondeo();
+  },
+  // El visor desmontado (navegación futura) no debe seguir moviendo el reloj.
+  detener: () => {
+    activo = false;
+    if (cronometro !== null) {
+      globalThis.clearInterval(cronometro);
+      cronometro = null;
+    }
+  },
+  errorMundo,
+  maquinas,
+  salas,
+  tiempoSimulado,
+});

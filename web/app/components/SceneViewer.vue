@@ -12,6 +12,7 @@
 // `Tres` es solo de TIPOS (import type: cero runtime, seguro en SSR); los
 // módulos reales de three se importan dinámicamente dentro de onMounted.
 import type * as Tres from "three";
+import { useMundoCompartido } from "~/composables/useMundoCompartido";
 
 // Interfaz del plano JSON del motor (contrato: docs/API.md).
 interface ColocacionPlano {
@@ -37,22 +38,16 @@ interface HabitacionPlano {
   tipo: string;
 }
 
-// Estado del mundo visto por el visor (GET /api/world, docs/API.md).
-interface SalaVista {
-  id: string;
-  nivelAgua: number;
-}
+// El estado del mundo lo porta el composable compartido (un solo lazo de
+// sondeo para visor y panel): useMundoCompartido.
 
-interface MaquinaVista {
-  estado: string;
-  id: string;
-}
-
-interface MundoVista {
-  maquinas: MaquinaVista[];
-  salas: SalaVista[];
-  tiempoSimulado: number;
-}
+const {
+  activar: activarMundo,
+  detener: detenerMundo,
+  salas,
+  tiempoSimulado,
+  maquinas,
+} = useMundoCompartido();
 
 // Placeholder por tipo de entidad — TEMPORAL reglado: los GLB del conjunto
 // exigible (generador, bomba…) aún no existen; cuando lleguen, las entidades
@@ -92,8 +87,6 @@ const construyendo = ref(false);
 // Se lee al PULSAR 🎬 (cambiarlo durante una construcción en curso afecta a
 // la siguiente, no a la actual — para grabar el vídeo: ajusta, luego pulsa).
 const velocidad = ref(1);
-// Reloj visible del mundo (lo que dijo el último GET) — solo informativo.
-const tiempoSim = ref(0);
 let llamarConstruir: (() => void) | null = null;
 const construirUI = () => {
   llamarConstruir?.();
@@ -322,7 +315,6 @@ onMounted(async () => {
     construyendo.value = false;
     aguas.clear(); // el agua del plano viejo ya no existe: nada de referencias colgando
     pilotos.clear();
-    tiempoSim.value = 0;
     try {
       const resp = await fetch("/api/world/generate", {
         body: JSON.stringify({
@@ -446,6 +438,9 @@ onMounted(async () => {
       grupoPlano = grupo;
       scene.add(grupo);
       estadoPlano.value = "listo";
+      // Mundo nuevo en el motor: que el lazo compartido lo lea ya, sin esperar
+      // el próximo sondeo (y activará su reloj de tick si estaba parado).
+      void activarMundo();
     } catch (error) {
       if (cancelled || mia !== generacion) return;
       estadoPlano.value = "error";
@@ -490,11 +485,11 @@ onMounted(async () => {
   llamarConstruir = construir;
 
   // El estado del mundo se REFLEJA: nivel de agua por sala y emisión de los
-  // pilotos según lo que dijo el último GET. Nada de reglas aquí — si el
-  // frontend calculase el agua, rompería ADR-0001.
-  const aplicarMundo = (m: MundoVista) => {
-    tiempoSim.value = m.tiempoSimulado;
-    for (const s of m.salas) {
+  // pilotos según lo que dijo el último GET (el lazo de sondeo es del
+  // composable compartido). Nada de reglas aquí — si el frontend calculase
+  // el agua, rompería ADR-0001.
+  watchEffect(() => {
+    for (const s of salas.value) {
       const agua = aguas.get(s.id);
       if (agua) {
         const nivel = Math.min(1, Math.max(0, s.nivelAgua));
@@ -504,41 +499,12 @@ onMounted(async () => {
     }
     // Emisión del piloto según estado del mundo (decisión de intensidad:
     // visual del frontend; el ESTADO es del backend).
-    for (const q of m.maquinas) {
+    for (const q of maquinas.value) {
       for (const mat of pilotos.get(q.id) ?? []) {
         mat.emissiveIntensity = intensidadDeEstado(q.estado);
       }
     }
-  };
-
-  // El RELOJ del mundo lo mueve el motor; el visor solo pide avanzar y mira.
-  // 10 s simulados cada 2 s reales es ritmo de demo — el backend no depende
-  // de este intervalo (otro cliente, o ninguno, cambiaría solo la velocidad
-  // percibida, nunca las reglas).
-  let sondeoFallaba = false;
-  const sondeo = globalThis.setInterval(async () => {
-    if (cancelled || estadoPlano.value !== "listo") return;
-    try {
-      await fetch("/api/world/tick", {
-        body: JSON.stringify({ segundos: 10 }),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-      });
-      const resp = await fetch("/api/world");
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      aplicarMundo((await resp.json()) as MundoVista);
-      sondeoFallaba = false;
-    } catch (error) {
-      // Motor caído: se refleja sin spamear la consola (el indicador de salud
-      // de la barra ya avisa al usuario).
-      if (!sondeoFallaba) {
-        sondeoFallaba = true;
-        console.warn(
-          `[SceneViewer] sondeo de mundo interrumpido: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    }
-  }, 2000);
+  });
 
   void cargarPlano(); // primera carga: sin bloquear el resto del montaje
 
@@ -566,7 +532,7 @@ onMounted(async () => {
   teardown = () => {
     cancelled = true;
     generacion++; // invalida cualquier carga en vuelo
-    globalThis.clearInterval(sondeo);
+    detenerMundo(); // el lazo compartido no sobrevive a un visor muerto
     for (const c of cronos) globalThis.clearTimeout(c);
     cronos = [];
     renderer.setAnimationLoop(null);
@@ -622,7 +588,7 @@ onBeforeUnmount(() => {
         regenerar
       </button>
       <span v-if="estadoPlano === 'listo'" class="scene-estado" title="reloj del mundo (backend)">
-        t+{{ tiempoSim }} s
+        t+{{ tiempoSimulado }} s
       </span>
       <span v-if="construyendo" class="scene-estado">construyendo…</span>
       <span v-else-if="estadoPlano === 'cargando'" class="scene-estado">generando…</span>
