@@ -58,6 +58,25 @@ const tirarDado = () => {
   semilla.value = Math.floor(Math.random() * 1_000_000);
   llamarRegenerar?.();
 };
+// Modo construir (vídeo/demo): revela el plano ya cargado por capas —
+// suelos → muros → puertas y postes → máquinas. No pide nada al motor: es
+// presentación del plano actual, no otra generación.
+const construyendo = ref(false);
+// Ritmo del modo construir: factor sobre la duración objetivo total (~2,6 s).
+// Se lee al PULSAR 🎬 (cambiarlo durante una construcción en curso afecta a
+// la siguiente, no a la actual — para grabar el vídeo: ajusta, luego pulsa).
+const velocidad = ref(1);
+let llamarConstruir: (() => void) | null = null;
+const construirUI = () => {
+  llamarConstruir?.();
+};
+
+// Capa de revelado para el modo construir por tipo de módulo.
+const capaDeModulo = (modulo: string): number => {
+  if (modulo === "floor") return 0;
+  if (modulo === "wall-straight") return 1;
+  return 2; // puertas y postes: estructura de huecos
+};
 
 let teardown: (() => void) | null = null;
 let cancelled = false;
@@ -189,6 +208,7 @@ onMounted(async () => {
   const cargador = new GLTFLoader();
   let generacion = 0; // invalida cargas obsoletas si el usuario regenera rápido
   let grupoPlano: Tres.Group | null = null;
+  let cronos: number[] = []; // timeouts del modo construir pendientes
 
   const liberarGrupo = (grupo: Tres.Group) => {
     // Geometrías y materiales de instancia sí; las texturas NO (compartidas,
@@ -206,6 +226,9 @@ onMounted(async () => {
     const mia = ++generacion;
     estadoPlano.value = "cargando";
     mensajePlano.value = "";
+    for (const c of cronos) globalThis.clearTimeout(c); // cancela construcciones en curso
+    cronos = [];
+    construyendo.value = false;
     try {
       const resp = await fetch("/api/world/generate", {
         body: JSON.stringify({
@@ -226,6 +249,8 @@ onMounted(async () => {
       const grupo = new THREE.Group();
       await Promise.allSettled(
         plano.colocaciones.map(async (col) => {
+          // Capa para el modo construir: 0 suelos · 1 muros · 2 puertas/postes · 3 máquinas
+          const etapa = capaDeModulo(col.modulo);
           // Variante por NOMBRE del material del GLB (ADR-0005); col.material
           // está reservado en el contrato hasta que existan sets alternativos.
           // El tinte es dato del plano: multiplicador RGB por instancia.
@@ -242,6 +267,9 @@ onMounted(async () => {
           const colocar = (raiz: Tres.Object3D) => {
             raiz.position.set(col.posicion[0], col.posicion[1], col.posicion[2]);
             raiz.rotation.y = col.yaw;
+            raiz.traverse((o) => {
+              if (o instanceof THREE.Mesh) o.userData.etapa = etapa;
+            });
             grupo.add(raiz);
           };
           try {
@@ -273,6 +301,7 @@ onMounted(async () => {
         const geo = new THREE.BoxGeometry(caja.tam[0], caja.tam[1], caja.tam[2]);
         geo.translate(0, caja.tam[1] / 2, 0);
         const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: caja.color }));
+        mesh.userData.etapa = 3;
         mesh.position.set(ent.posicion[0], ent.posicion[1], ent.posicion[2]);
         mesh.rotation.y = ent.yaw;
         grupo.add(mesh);
@@ -296,9 +325,41 @@ onMounted(async () => {
     }
   };
 
+  // Modo construir (demo/vídeo): oculta el grupo del plano y lo revela pieza a
+  // pieza, por capas (etapa). Presentación del plano YA cargado — no genera
+  // nada ni toca el contrato.
+  const construir = () => {
+    if (!grupoPlano || construyendo.value || estadoPlano.value !== "listo") return;
+    const mallas: Tres.Mesh[] = [];
+    grupoPlano.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.userData.etapa !== undefined) mallas.push(o);
+    });
+    if (mallas.length === 0) return;
+    mallas.sort((a, b) => (a.userData.etapa as number) - (b.userData.etapa as number));
+    for (const m of mallas) m.visible = false;
+    construyendo.value = true;
+    // Duración objetivo total ~2,6 s modulada por el selector de ritmo; el
+    // paso por pieza se acota [8 ms, 400 ms] para que edificios enormes no
+    // duren un minuto ni los de 9 piezas un parpadeo.
+    const objetivo = 2600 / velocidad.value;
+    const paso = Math.min(400, Math.max(8, objetivo / mallas.length));
+    mallas.forEach((m, i) => {
+      cronos.push(
+        globalThis.setTimeout(
+          () => {
+            m.visible = true;
+            if (i === mallas.length - 1) construyendo.value = false;
+          },
+          (i + 1) * paso,
+        ),
+      );
+    });
+  };
+
   llamarRegenerar = () => {
     void cargarPlano();
   };
+  llamarConstruir = construir;
   void cargarPlano(); // primera carga: sin bloquear el resto del montaje
 
   // Rejilla de referencia de escala: 10 m con celdas de 1 m (ADR-0003). Bajo el
@@ -325,6 +386,8 @@ onMounted(async () => {
   teardown = () => {
     cancelled = true;
     generacion++; // invalida cualquier carga en vuelo
+    for (const c of cronos) globalThis.clearTimeout(c);
+    cronos = [];
     renderer.setAnimationLoop(null);
     controls.dispose();
     resizeObserver.disconnect();
@@ -355,14 +418,30 @@ onBeforeUnmount(() => {
       <label for="semilla">semilla</label>
       <input id="semilla" v-model.number="semilla" type="number" min="0" step="1" />
       <button type="button" :disabled="estadoPlano === 'cargando'" @click="tirarDado">🎲</button>
+      <button
+        type="button"
+        :disabled="construyendo || estadoPlano !== 'listo'"
+        title="construir paso a paso (demo)"
+        @click="construirUI"
+      >
+        🎬
+      </button>
       <label for="salas">salas</label>
       <input id="salas" v-model.number="numSalas" type="number" min="1" max="16" step="1" />
       <label for="deterioro">deterioro</label>
       <input id="deterioro" v-model.number="deterioro" type="number" min="0" max="1" step="0.05" />
+      <label for="ritmo">ritmo</label>
+      <select id="ritmo" v-model.number="velocidad">
+        <option :value="0.5">lento</option>
+        <option :value="1">normal</option>
+        <option :value="2">rápido</option>
+        <option :value="4">vf. rápido</option>
+      </select>
       <button type="button" :disabled="estadoPlano === 'cargando'" @click="regenerar">
         regenerar
       </button>
-      <span v-if="estadoPlano === 'cargando'" class="scene-estado">generando…</span>
+      <span v-if="construyendo" class="scene-estado">construyendo…</span>
+      <span v-else-if="estadoPlano === 'cargando'" class="scene-estado">generando…</span>
       <span v-else-if="estadoPlano === 'error'" class="scene-estado scene-error">
         motor no responde ({{ mensajePlano }})
       </span>
@@ -399,14 +478,20 @@ onBeforeUnmount(() => {
     500 0.78rem/1.2 system-ui,
     sans-serif;
 }
-.scene-controls input {
-  width: 5.5rem;
+.scene-controls input,
+.scene-controls select {
   padding: 0.15rem 0.35rem;
   background: #10141a;
   border: 1px solid #2c3540;
   border-radius: 0.35rem;
   color: #d8dee7;
   font: inherit;
+}
+.scene-controls input {
+  width: 5.5rem;
+}
+.scene-controls select {
+  width: 6.5rem;
 }
 .scene-controls button {
   padding: 0.2rem 0.6rem;

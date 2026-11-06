@@ -17,7 +17,8 @@ func configBase(t *testing.T) Config {
 
 // La fórmula de derivación es la promesa de que "no hay paredes volando":
 // para UNA sala de cW×cD celdas → exactamente cW·cD suelos + 2(cW+cD) muros
-// + 4 postes. Se comprueba sobre todas las semillas y tamaños posibles.
+// + 4 postes (sin vecinos: todo es frontera exterior). Se comprueba sobre
+// todas las semillas y tamaños posibles.
 func TestDerivacionSalaUnicaRespetaFormula(t *testing.T) {
 	for _, tamanio := range []string{tamanioPequeno, tamanioMedio, tamanioGrande} {
 		for semilla := range 200 {
@@ -170,8 +171,8 @@ func TestGrafoMultiSalaInvariantes(t *testing.T) {
 					suelos[c.Habitacion]++
 				}
 			}
-			if puertas != 2*(n-1) {
-				t.Fatalf("n=%d semilla=%d: %d puertas, se esperaban %d (2 por conexión)", n, semilla, puertas, 2*(n-1))
+			if puertas != n-1 { // tabique compartido: UNA hoja por conexión
+				t.Fatalf("n=%d semilla=%d: %d puertas, se esperaban %d (una por conexión)", n, semilla, puertas, n-1)
 			}
 			for _, h := range plano.Habitaciones {
 				if suelos[h.ID] == 0 {

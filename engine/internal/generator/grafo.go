@@ -11,8 +11,15 @@ package generator
 // rectArea es un rectángulo en COORDENADAS DE CELDA (1 = 4 m). Las medidas de
 // config (múltiplos de 4 m) quedan garantizadas por el tipo: no se puede
 // colocar nada fuera de la retícula.
+//
+// Plano en planta (2D, ejes X y Z del mundo; NO lleva Y): la altura de las
+// salas no es variable — la fija el catálogo de módulos (muro de 4 m,
+// ADR-0003).
 type rectArea struct {
-	x, z, w, d int
+	x int // celda de la esquina OESTE (origen en X)
+	z int // celda de la esquina SUR (origen en Z)
+	w int // width: nº de celdas de ancho a lo largo de X
+	d int // depth: nº de celdas de fondo a lo largo de Z
 }
 
 func (r rectArea) solapa(o rectArea) bool {
@@ -47,7 +54,7 @@ func compartido(a, b rectArea) (eje string, fijo, desde, hasta int, ok bool) {
 }
 
 // hueco: la conexión entre dos salas — la línea de muro compartida y la celda
-// exacta (sorteada) donde irá el par de puertas enfrentadas.
+// exacta (sorteada) donde irá LA puerta (tabique compartido de un solo muro).
 type hueco struct {
 	eje    string // "x" | "z"
 	fijo   int    // celda de la línea compartida
@@ -159,7 +166,8 @@ func anexar(colocadas []salaColocada, w, d int, sec *Secuencia) (rectArea, int) 
 	}
 	if len(cands) == 0 {
 		// Invariante roto (no debe ocurrir con este crecimiento): se coloca
-		// disjunto al este de la masa y validar() lo rechazará por huecos.
+		// disjunto al este de la masa y validar() lo detectará porque faltará
+		// una conexión/puerta.
 		return rectArea{x: maxX + 1, z: minZ, w: w, d: d}, -1
 	}
 	elegido := cands[sec.EnteroEntre(0, len(cands)-1)]

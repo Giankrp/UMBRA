@@ -10,8 +10,8 @@ import (
 const (
 	reticula   = 4.0            // lado de celda en metros — dimensiones múltiplos de 4 m
 	grosorMuro = 0.2            // losa del muro recto
-	desplaz    = grosorMuro / 2 // 0,1 m: el muro se apoya hacia FUERA del borde
-	yawLateral = math.Pi / 2    // muros perpendicular a X (corren sobre Z)
+	desplaz    = grosorMuro / 2 // 0,1 m: mitad de losa / apoyo hacia fuera del borde
+	yawLateral = math.Pi / 2    // losa perpendicular a X (corre sobre Z)
 )
 
 // GenerarPlano construye el plano a partir de una config YA normalizada (es
@@ -20,8 +20,8 @@ const (
 //
 // Pipeline honrado hasta ahora (docs/PROCEDURAL-GENERATION.md): 1 grafo + 2
 // posiciones + 3 dimensiones (grafo.go) + 4 conexiones (huecos) + 5 ensamblaje
-// (derivar) + 7 deterioro inicial (tintes). Pendientes: 6 objetos/entidades
-// (siempre []) y tipos funcionales por simulación (Fase 4).
+// (derivar) + 6 colocación de entidades (entidades.go) + 7 deterioro inicial
+// (tintes). Pendiente: estado simulado de entidades (Fase 4).
 func GenerarPlano(cfg Config) (Plano, error) {
 	sec := NuevaSecuencia(cfg.Semilla)
 
@@ -52,32 +52,81 @@ func GenerarPlano(cfg Config) (Plano, error) {
 	return plano, nil
 }
 
+// claveMuro identifica geométricamente la celda de muro (eje de su normal,
+// línea de retícula y celda a lo largo): dos salas que reclaman la misma clave
+// comparten UN único muro.
+func claveMuro(eje string, linea, celda int) string {
+	return fmt.Sprintf("%s|%d|%d", eje, linea, celda)
+}
+
 // derivarColocaciones genera TODAS las piezas a partir de los rectángulos:
 // aquí es donde "ninguna pared puede volar" deja de ser una esperanza y es
 // aritmética — cada módulo se coloca desde la geometría del rectángulo, no a
 // mano.
 //
-// Convenciones aplicadas (docs/PROCEDURAL-GENERATION.md):
-//   - interior enrasado a la retícula; cada muro apoyado 0,1 m hacia FUERA;
-//   - tabique interior = LOS muros a espalda (0,2 + 0,2): así ambas salas
-//     conservan su interior enrasado; el hueco de conexión duplica el módulo
-//     de puerta en las dos hojas, en la misma celda;
-//   - poste de esquina SOLO en vértices donde el cuadrado exterior no cae
-//     dentro de otra sala (los vértices cóncavos del polígono no llevan);
-//   - suelo: un módulo floor por celda ocupada.
+// Convención de muros (docs/PROCEDURAL-GENERATION.md):
+//   - frontera con vacío (muro exterior): losa de 0,2 m apoyada HACIA FUERA,
+//     interior enrasado a la línea de retícula;
+//   - frontera COMPARTIDA: UN solo muro CENTRADO en la línea (±0,1 m de
+//     erosión por sala) — un tabique físico, una cara visible por sala;
+//   - conexión (hueco): UNA sola `wall-door` en la celda compartida;
+//   - suelo: un módulo `floor` por celda ocupada;
+//   - postes `corner-outer`: solo donde el cuadrado exterior de 0,2 × 0,2 no
+//     cae dentro de otra sala ni intersecta ninguna losa ya colocada (en
+//     encuentros en T el propio cruce de losas hace de nudo).
 //
-// Orden canónico por sala (determinismo de los dibujos del tinte): suelos
-// (fila z, columna x) → muros oeste / este / sur / norte → postes SO SE NO NE.
+// Orden canónico de emisión (los dados del tinte se consumen EN ESTE ORDEN):
+// por sala: suelos (fila z, columna x) → sus muros demandados (oeste/este por
+// fila, sur/norte por columna; primera demanda de cada clave gana) → postes
+// (SO, SE, NO, NE).
 func derivarColocaciones(salas []salaColocada, huecos []hueco, deterioro float64, sec *Secuencia) []Colocacion {
 	cols := make([]Colocacion, 0, len(salas)*12)
+	losas := make([][4]float64, 0, len(salas)*8) // AABB (x0,z0,x1,z1) de piezas colocadas
 
-	esPuerta := func(eje string, fijo, celda int) bool {
+	type demanda struct {
+		eje   string
+		linea int
+		celda int
+		signo int // +1: exterior en sentido positivo de la línea; −1 en negativo
+		sala  string
+	}
+	dem := make([]demanda, 0, len(salas)*8)
+	veces := map[string]int{}
+	for _, s := range salas {
+		for k := 0; k < s.rect.d; k++ {
+			o := demanda{"x", s.rect.x, s.rect.z + k, -1, s.id}
+			e := demanda{"x", s.rect.x + s.rect.w, s.rect.z + k, +1, s.id}
+			dem = append(dem, o, e)
+			veces[claveMuro(o.eje, o.linea, o.celda)]++
+			veces[claveMuro(e.eje, e.linea, e.celda)]++
+		}
+		for k := 0; k < s.rect.w; k++ {
+			n := demanda{"z", s.rect.z, s.rect.x + k, -1, s.id}
+			u := demanda{"z", s.rect.z + s.rect.d, s.rect.x + k, +1, s.id}
+			dem = append(dem, n, u)
+			veces[claveMuro(n.eje, n.linea, n.celda)]++
+			veces[claveMuro(u.eje, u.linea, u.celda)]++
+		}
+	}
+
+	esPuerta := func(eje string, linea, celda int) bool {
 		for _, h := range huecos {
-			if h.eje == eje && h.fijo == fijo && h.puerta == celda {
+			if h.eje == eje && h.fijo == linea && h.puerta == celda {
 				return true
 			}
 		}
 		return false
+	}
+	nueva := func(modulo, hab string, x, z, yaw float64, losa [4]float64) {
+		cols = append(cols, Colocacion{
+			Modulo:     modulo,
+			Habitacion: hab,
+			Posicion:   [3]float64{x, 0, z},
+			Yaw:        yaw,
+			Material:   "concrete-rough", // variantes de set llegan con sus texturas
+			Tinte:      tinteDeteriorado(sec, deterioro),
+		})
+		losas = append(losas, losa)
 	}
 	dentroDeAlguna := func(px, pz float64) bool {
 		for _, s := range salas {
@@ -89,70 +138,69 @@ func derivarColocaciones(salas []salaColocada, huecos []hueco, deterioro float64
 		}
 		return false
 	}
-	nueva := func(modulo, hab string, x, z, yaw float64) {
-		cols = append(cols, Colocacion{
-			Modulo:     modulo,
-			Habitacion: hab,
-			Posicion:   [3]float64{x, 0, z},
-			Yaw:        yaw,
-			Material:   "concrete-rough", // variantes de set llegan con sus texturas
-			Tinte:      tinteDeteriorado(sec, deterioro),
-		})
+	chocaConLosa := func(px, pz float64) bool {
+		px0, px1, pz0, pz1 := px-desplaz, px+desplaz, pz-desplaz, pz+desplaz
+		for _, l := range losas {
+			if max(px0, l[0]) < min(px1, l[2])-1e-9 && max(pz0, l[1]) < min(pz1, l[3])-1e-9 {
+				return true
+			}
+		}
+		return false
 	}
 
+	puesta := make(map[string]bool, len(dem))
 	for _, s := range salas {
 		x0, z0 := float64(s.rect.x)*reticula, float64(s.rect.z)*reticula
 		x1, z1 := x0+float64(s.rect.w)*reticula, z0+float64(s.rect.d)*reticula
 
-		for cz := range s.rect.d {
-			for cx := range s.rect.w {
-				nueva("floor", s.id, x0+(float64(cx)+0.5)*reticula, z0+(float64(cz)+0.5)*reticula, 0)
+		// suelos por celda
+		for cz := 0; cz < s.rect.d; cz++ {
+			for cx := 0; cx < s.rect.w; cx++ {
+				fx, fz := x0+(float64(cx)+0.5)*reticula, z0+(float64(cz)+0.5)*reticula
+				nueva("floor", s.id, fx, fz, 0, [4]float64{fx - 2, fz - 2, fx + 2, fz + 2})
 			}
 		}
 
-		for k := range s.rect.d {
-			zc := z0 + (float64(k)+0.5)*reticula
-			m := "wall-straight"
-			if esPuerta("x", s.rect.x, s.rect.z+k) {
-				m = "wall-door"
+		// muros de esta sala: primera demanda de cada clave gana; si la clave
+		// es compartida, la losa se CENTRA en la línea (tabique único).
+		for _, d := range dem {
+			if d.sala != s.id {
+				continue
 			}
-			nueva(m, s.id, x0-desplaz, zc, yawLateral)
-		}
-		for k := range s.rect.d {
-			zc := z0 + (float64(k)+0.5)*reticula
-			m := "wall-straight"
-			if esPuerta("x", s.rect.x+s.rect.w, s.rect.z+k) {
-				m = "wall-door"
+			clave := claveMuro(d.eje, d.linea, d.celda)
+			if puesta[clave] {
+				continue
 			}
-			nueva(m, s.id, x1+desplaz, zc, yawLateral)
-		}
-		for k := range s.rect.w {
-			xc := x0 + (float64(k)+0.5)*reticula
-			m := "wall-straight"
-			if esPuerta("z", s.rect.z, s.rect.x+k) {
-				m = "wall-door"
+			puesta[clave] = true
+			modulo := "wall-straight"
+			if esPuerta(d.eje, d.linea, d.celda) {
+				modulo = "wall-door"
 			}
-			nueva(m, s.id, xc, z0-desplaz, 0)
-		}
-		for k := range s.rect.w {
-			xc := x0 + (float64(k)+0.5)*reticula
-			m := "wall-straight"
-			if esPuerta("z", s.rect.z+s.rect.d, s.rect.x+k) {
-				m = "wall-door"
+			centro := float64(d.linea) * reticula
+			if veces[clave] < 2 {
+				centro += float64(d.signo) * desplaz // exterior: apoyado hacia fuera
 			}
-			nueva(m, s.id, xc, z1+desplaz, 0)
+			if d.eje == "x" {
+				zc := (float64(d.celda) + 0.5) * reticula
+				nueva(modulo, d.sala, centro, zc, yawLateral,
+					[4]float64{centro - desplaz, zc - reticula/2, centro + desplaz, zc + reticula/2})
+			} else {
+				xc := (float64(d.celda) + 0.5) * reticula
+				nueva(modulo, d.sala, xc, centro, 0,
+					[4]float64{xc - reticula/2, centro - desplaz, xc + reticula/2, centro + desplaz})
+			}
 		}
 
+		// postes SO, SE, NO, NE — solo si el cuadrado exterior queda libre
 		for _, v := range [][2]float64{
-			{x0 - desplaz, z0 - desplaz}, // SO
-			{x1 + desplaz, z0 - desplaz}, // SE
-			{x0 - desplaz, z1 + desplaz}, // NO
-			{x1 + desplaz, z1 + desplaz}, // NE
+			{x0 - desplaz, z0 - desplaz}, {x1 + desplaz, z0 - desplaz},
+			{x0 - desplaz, z1 + desplaz}, {x1 + desplaz, z1 + desplaz},
 		} {
-			if dentroDeAlguna(v[0], v[1]) {
-				continue // vértice cóncavo: lo cubre el tabique del vecino
+			if dentroDeAlguna(v[0], v[1]) || chocaConLosa(v[0], v[1]) {
+				continue
 			}
-			nueva("corner-outer", s.id, v[0], v[1], 0)
+			nueva("corner-outer", s.id, v[0], v[1], 0,
+				[4]float64{v[0] - desplaz, v[1] - desplaz, v[0] + desplaz, v[1] + desplaz})
 		}
 	}
 	return cols
@@ -173,11 +221,7 @@ func tinteDeteriorado(sec *Secuencia, deterioro float64) []float64 {
 
 // validar es la red de seguridad que promete PROCEDURAL-GENERATION.md: si el
 // plano violara un invariante, lo DECIMOS (error → 500 en el límite), jamás
-// sale una escena rota en silencio. Comprobaciones mínimas pero de peso:
-//  1. sin solapes entre habitaciones,
-//  2. una colocación por posición exacta (cero módulos dobles),
-//  3. puertas: dos módulos wall-door por conexión (las dos hojas del tabique),
-//  4. toda colocación referencia una habitación existente.
+// sale una escena rota en silencio.
 func validar(p Plano, huecos []hueco) error {
 	for i := range p.Habitaciones {
 		for j := i + 1; j < len(p.Habitaciones); j++ {
@@ -189,8 +233,10 @@ func validar(p Plano, huecos []hueco) error {
 		}
 	}
 	ids := make(map[string]bool, len(p.Habitaciones))
+	boxPorSala := make(map[string][4]float64, len(p.Habitaciones))
 	for _, h := range p.Habitaciones {
 		ids[h.ID] = true
+		boxPorSala[h.ID] = h.BBox
 	}
 	posiciones := make(map[string]bool, len(p.Colocaciones))
 	puertas := 0
@@ -207,17 +253,12 @@ func validar(p Plano, huecos []hueco) error {
 			puertas++
 		}
 	}
-	if puertas != 2*len(huecos) {
-		return fmt.Errorf("%d módulos de puerta, se esperaban %d (2 por conexión)", puertas, 2*len(huecos))
+	// Tabique compartido = UN muro y UNA puerta por conexión (opción 1).
+	if puertas != len(huecos) {
+		return fmt.Errorf("%d módulos de puerta, se esperaban %d (una por conexión)", puertas, len(huecos))
 	}
-	// Entidades: ID único, habitación existente y posición DENTRO de su
-	// rectángulo (una máquina en el muro sería el mismo bug de "paredes
-	// volando" pero en pequeño).
+	// Entidades: ID único, habitación existente y posición DENTRO de su sala.
 	seenID := make(map[string]bool, len(p.Entidades))
-	boxPorSala := make(map[string][4]float64, len(p.Habitaciones))
-	for _, h := range p.Habitaciones {
-		boxPorSala[h.ID] = h.BBox
-	}
 	for _, e := range p.Entidades {
 		if seenID[e.ID] {
 			return fmt.Errorf("ID de entidad duplicado: %s", e.ID)

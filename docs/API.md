@@ -82,7 +82,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 
 **Concurrencia:** la generación reemplaza el mundo activo; dos `generate` concurrentes se ejecutan ordenados (mecanismo por decidir al implementar — regla general de arriba).
 
-**Nota v0 (Fase 3 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba. `generator.GenerarPlano` honra ya **semilla, numHabitaciones (grafo de anexión con puertas dobles), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si alguno se violara). Pendientes de micro-pasos: estado simulado de las entidades (Fase 4), tipos funcionales por simulación y variantes de material.
+**Nota v0 (Fase 3 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba. `generator.GenerarPlano` honra ya **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si alguno se violara). Pendientes de micro-pasos: estado simulado de las entidades (Fase 4), tipos funcionales por simulación y variantes de material.
 
 ## Obligaciones del contrato
 
