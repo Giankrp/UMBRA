@@ -1,5 +1,8 @@
 <script setup lang="ts">
-// Visor 3D de UMBRA (Fase 3, Paso 5) — ensambla el plano que genera el motor.
+// Visor 3D de UMBRA (Fase 5, Paso 1) — ensambla el plano del motor y REFLEJA
+// el estado del mundo: un volumen de agua real por sala (altura = nivel del
+// backend) y pilotos emisivos que encienden/apagan las máquinas. El visor no
+// simula nada: la altura del agua la manda exclusivamente GET /api/world.
 // Reglas aplicadas (docs/FRONTEND.md): inicialización solo en cliente, un único
 // renderer, dispose completo al desmontar, fallback a primitivas cuando un
 // modelo o el propio plano no está disponible — y degradación visible (nunca
@@ -26,6 +29,29 @@ interface EntidadPlano {
   tipo: string;
   posicion: [number, number, number];
   yaw: number;
+}
+
+interface HabitacionPlano {
+  bbox: [number, number, number, number]; // [x0, z0, w, d] metros
+  id: string;
+  tipo: string;
+}
+
+// Estado del mundo visto por el visor (GET /api/world, docs/API.md).
+interface SalaVista {
+  id: string;
+  nivelAgua: number;
+}
+
+interface MaquinaVista {
+  estado: string;
+  id: string;
+}
+
+interface MundoVista {
+  maquinas: MaquinaVista[];
+  salas: SalaVista[];
+  tiempoSimulado: number;
 }
 
 // Placeholder por tipo de entidad — TEMPORAL reglado: los GLB del conjunto
@@ -66,6 +92,8 @@ const construyendo = ref(false);
 // Se lee al PULSAR 🎬 (cambiarlo durante una construcción en curso afecta a
 // la siguiente, no a la actual — para grabar el vídeo: ajusta, luego pulsa).
 const velocidad = ref(1);
+// Reloj visible del mundo (lo que dijo el último GET) — solo informativo.
+const tiempoSim = ref(0);
 let llamarConstruir: (() => void) | null = null;
 const construirUI = () => {
   llamarConstruir?.();
@@ -76,6 +104,14 @@ const capaDeModulo = (modulo: string): number => {
   if (modulo === "floor") return 0;
   if (modulo === "wall-straight") return 1;
   return 2; // puertas y postes: estructura de huecos
+};
+
+// Emisión del piloto según el estado que reporta el backend (la decisión de
+// intensidad es visual del frontend; el ESTADO es del motor).
+const intensidadDeEstado = (estado: string): number => {
+  if (estado === "encendida") return 2.4;
+  if (estado === "rota") return 1.5;
+  return 0.2;
 };
 
 let teardown: (() => void) | null = null;
@@ -251,6 +287,20 @@ onMounted(async () => {
   let grupoPlano: Tres.Group | null = null;
   let cronos: number[] = []; // timeouts del modo construir pendientes
 
+  // --- Agua y pilotos (Fase 5): el visor ALMACENA la referencia visual, el
+  // motor MANDA el valor. aguaMaterial compartida; un volumen por sala con la
+  // base en y=0 para escalar la altura sin mover el fondo. ---
+  const aguaMaterial = new THREE.MeshStandardMaterial({
+    color: 0x2f6f8f,
+    metalness: 0.05,
+    opacity: 0.62,
+    roughness: 0.12,
+    transparent: true,
+  });
+  const aguas = new Map<string, Tres.Mesh>();
+  const pilotos = new Map<string, Tres.MeshStandardMaterial[]>();
+  const ALTURA_MAX_AGUA = 3.5; // deja rechufo bajo el techo de 4 m
+
   const liberarGrupo = (grupo: Tres.Group) => {
     // Geometrías y materiales de instancia sí; las texturas NO (compartidas,
     // se liberan al desmontar el visor).
@@ -270,6 +320,9 @@ onMounted(async () => {
     for (const c of cronos) globalThis.clearTimeout(c); // cancela construcciones en curso
     cronos = [];
     construyendo.value = false;
+    aguas.clear(); // el agua del plano viejo ya no existe: nada de referencias colgando
+    pilotos.clear();
+    tiempoSim.value = 0;
     try {
       const resp = await fetch("/api/world/generate", {
         body: JSON.stringify({
@@ -284,6 +337,7 @@ onMounted(async () => {
       const plano = (await resp.json()) as {
         colocaciones: ColocacionPlano[];
         entidades?: EntidadPlano[];
+        habitaciones?: HabitacionPlano[];
       };
       if (cancelled || mia !== generacion) return;
 
@@ -348,7 +402,18 @@ onMounted(async () => {
           raiz.position.set(ent.posicion[0], ent.posicion[1], ent.posicion[2]);
           raiz.rotation.y = ent.yaw;
           raiz.traverse((o) => {
-            if (o instanceof THREE.Mesh) o.userData.etapa = 3;
+            if (!(o instanceof THREE.Mesh)) return;
+            o.userData.etapa = 3;
+            // Pilotos emisivos: la misma máquina guarda sus materiales de
+            // indicador (pilot-*) para que el estado del mundo los encienda.
+            const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+            if (mat && mat.name.startsWith("pilot-")) {
+              const lista = pilotos.get(ent.id) ?? [];
+              if (!lista.includes(mat as Tres.MeshStandardMaterial)) {
+                lista.push(mat as Tres.MeshStandardMaterial);
+              }
+              pilotos.set(ent.id, lista);
+            }
           });
           grupo.add(raiz);
         }),
@@ -358,6 +423,22 @@ onMounted(async () => {
         liberarGrupo(grupo); // llegó tarde: nada de ensuciar la escena actual
         return;
       }
+
+      // --- Volúmenes de agua: uno por sala, geometría de la bbox, altura
+      // controlada luego por el nivel del backend (aplicarMundo). Arrancan
+      // invisibles: el GET del sondeo les dará su sitio real. ---
+      for (const hab of plano.habitaciones ?? []) {
+        const [x0, z0, w, d] = hab.bbox;
+        const geo = new THREE.BoxGeometry(w - 0.05, 1, d - 0.05);
+        geo.translate(0, 0.5, 0); // pivote en la base: escalar y = subir agua
+        const agua = new THREE.Mesh(geo, aguaMaterial);
+        agua.position.set(x0 + w / 2, 0.03, z0 + d / 2);
+        agua.scale.y = 0.001;
+        agua.visible = false;
+        aguas.set(hab.id, agua);
+        grupo.add(agua);
+      }
+
       if (grupoPlano) {
         scene.remove(grupoPlano);
         liberarGrupo(grupoPlano);
@@ -407,6 +488,58 @@ onMounted(async () => {
     void cargarPlano();
   };
   llamarConstruir = construir;
+
+  // El estado del mundo se REFLEJA: nivel de agua por sala y emisión de los
+  // pilotos según lo que dijo el último GET. Nada de reglas aquí — si el
+  // frontend calculase el agua, rompería ADR-0001.
+  const aplicarMundo = (m: MundoVista) => {
+    tiempoSim.value = m.tiempoSimulado;
+    for (const s of m.salas) {
+      const agua = aguas.get(s.id);
+      if (agua) {
+        const nivel = Math.min(1, Math.max(0, s.nivelAgua));
+        agua.visible = nivel > 0.004;
+        agua.scale.y = Math.max(0.001, nivel * ALTURA_MAX_AGUA);
+      }
+    }
+    // Emisión del piloto según estado del mundo (decisión de intensidad:
+    // visual del frontend; el ESTADO es del backend).
+    for (const q of m.maquinas) {
+      for (const mat of pilotos.get(q.id) ?? []) {
+        mat.emissiveIntensity = intensidadDeEstado(q.estado);
+      }
+    }
+  };
+
+  // El RELOJ del mundo lo mueve el motor; el visor solo pide avanzar y mira.
+  // 10 s simulados cada 2 s reales es ritmo de demo — el backend no depende
+  // de este intervalo (otro cliente, o ninguno, cambiaría solo la velocidad
+  // percibida, nunca las reglas).
+  let sondeoFallaba = false;
+  const sondeo = globalThis.setInterval(async () => {
+    if (cancelled || estadoPlano.value !== "listo") return;
+    try {
+      await fetch("/api/world/tick", {
+        body: JSON.stringify({ segundos: 10 }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      const resp = await fetch("/api/world");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      aplicarMundo((await resp.json()) as MundoVista);
+      sondeoFallaba = false;
+    } catch (error) {
+      // Motor caído: se refleja sin spamear la consola (el indicador de salud
+      // de la barra ya avisa al usuario).
+      if (!sondeoFallaba) {
+        sondeoFallaba = true;
+        console.warn(
+          `[SceneViewer] sondeo de mundo interrumpido: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }, 2000);
+
   void cargarPlano(); // primera carga: sin bloquear el resto del montaje
 
   // Rejilla de referencia de escala: 10 m con celdas de 1 m (ADR-0003). Bajo el
@@ -433,6 +566,7 @@ onMounted(async () => {
   teardown = () => {
     cancelled = true;
     generacion++; // invalida cualquier carga en vuelo
+    globalThis.clearInterval(sondeo);
     for (const c of cronos) globalThis.clearTimeout(c);
     cronos = [];
     renderer.setAnimationLoop(null);
@@ -487,6 +621,9 @@ onBeforeUnmount(() => {
       <button type="button" :disabled="estadoPlano === 'cargando'" @click="regenerar">
         regenerar
       </button>
+      <span v-if="estadoPlano === 'listo'" class="scene-estado" title="reloj del mundo (backend)">
+        t+{{ tiempoSim }} s
+      </span>
       <span v-if="construyendo" class="scene-estado">construyendo…</span>
       <span v-else-if="estadoPlano === 'cargando'" class="scene-estado">generando…</span>
       <span v-else-if="estadoPlano === 'error'" class="scene-estado scene-error">

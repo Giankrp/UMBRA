@@ -28,7 +28,7 @@ import (
 	"github.com/Giankrp/umbra/engine/internal/world"
 )
 
-// cuerpoMax: 32 KiB — una config jamás da para tanto; techo anti-abuso del límite.
+// cuerpoMax 32 KiB — una config jamás da para tanto; techo anti-abuso del límite.
 const cuerpoMax = 32 << 10
 
 // motor es el estado del servidor HTTP: el mundo activo y su cerradura.
@@ -42,7 +42,8 @@ type respuestaSalud struct {
 	Status string `json:"status"`
 }
 
-// detalleError / respuestaError: el formato canónico de errores de docs/API.md.
+// Los tipos detalleError y respuestaError forman el esquema canónico de
+// errores de docs/API.md.
 type detalleError struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`

@@ -24,7 +24,7 @@ var perfilesPorTipo = map[string][]perfilEntidad{
 	"habitacion-generica": {{tipo: "deposito", min: 0, max: 1}},
 }
 
-// celdasProhibidas: las celdas inmediatamente adyacentes a cada hueco por el
+// celdasProhibidas las celdas inmediatamente adyacentes a cada hueco por el
 // lado de ESTA sala — una máquina delante de una puerta bloquearía el paso
 // (invariante: docs/PROCEDURAL-GENERATION.md, "objetos dentro de sus límites").
 // Índices de celda GLOBAL (columna, fila), no locales a la sala.
@@ -45,7 +45,7 @@ func celdasProhibidas(r rectArea, huecos []hueco) map[[2]int]bool {
 	return prohibidas
 }
 
-// perfilExigeMaquina: true si el perfil de la sala pide AL MENOS una máquina
+// perfilExigeMaquina true si el perfil de la sala pide AL MENOS una máquina
 // (min ≥ 1). Esas salas reciben un suelo de tamaño y un tope de puertas para
 // que la exclusión E4 (nada frente a huecos) no pueda dejarlas sin celdas.
 func perfilExigeMaquina(tipo string) bool {

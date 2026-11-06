@@ -53,7 +53,7 @@ func compartido(a, b rectArea) (eje string, fijo, desde, hasta int, ok bool) {
 	return "", 0, 0, 0, false
 }
 
-// hueco: la conexión entre dos salas — la línea de muro compartida y la celda
+// hueco la conexión entre dos salas — la línea de muro compartida y la celda
 // exacta (sorteada) donde irá LA puerta (tabique compartido de un solo muro).
 type hueco struct {
 	eje    string // "x" | "z"
@@ -61,7 +61,7 @@ type hueco struct {
 	puerta int    // celda a lo largo del overlap donde abrimos hueco
 }
 
-// salaColocada: nodo del grafo con su rectángulo ya posicionado.
+// salaColocada nodo del grafo con su rectángulo ya posicionado.
 type salaColocada struct {
 	id   string
 	tipo string
@@ -86,7 +86,7 @@ func rangoCeldas(tamanio string) (int, int) {
 // (tipos funcionales reales) es de la Fase 4.
 var tiposSala = []string{"sala-de-maquinas", "almacen", "sala-electrica", "sala-de-bombas", "pasillo", "habitacion-generica"}
 
-// capacidadPuertas: las salas con máquina obligada admiten COMO MUCHO 3
+// capacidadPuertas las salas con máquina obligada admiten COMO MUCHO 3
 // puertas (padre + 2 hijos): con su suelo mínimo de 2×2 celdas, cada puerta
 // bloquea como mucho 1 celda frente a E4 → siempre queda ≥1 celda libre.
 // Pasillos y salas sin máquina obligada admiten las que haga falta.

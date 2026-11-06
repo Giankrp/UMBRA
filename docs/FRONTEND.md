@@ -56,12 +56,18 @@ Sobre los GLB ([convenciones: 3D-ASSETS.md](./3D-ASSETS.md)):
 - Escalas y unidades coherentes; nombres de modelos estables; carga diferida donde tenga sentido.
 - **Fallback obligatorio:** sin algunos modelos la app sigue ejecutándose con primitivas (cajas, cilindros) como sustitutos.
 
-Mapeo lógico → visual:
+Mapeo lógico → visual (**v0 implementado**, `SceneViewer.vue` — valores siempre del backend, nunca calculados aquí):
 
 ```text
-Entidad lógica: pump-001 · tipo: water_pump · estado: inactive
-   → modelo pump.glb · indicador apagado · sin animación
+sala.nivelAgua 0–1   → volumen de agua real (caja translúcida con la huella de la
+                       bbox, base en el suelo, altura = nivel × 3,5 m; invisible
+                       bajo 0,004). Sube/baja solo con lo que reporta GET /api/world.
+maquina.estado       → piloto emissivo del GLB (materiales `pilot-*`):
+   encendida 2,4 · rota 1,5 · apagada 0,2 de emissiveIntensity.
+tiempoSimulado       → etiqueta `t+N s` en la barra del visor (reloj del motor).
 ```
+
+El visor sondea el mundo cada 2 s reales (un `POST /api/world/tick` de 10 s simulados + `GET /api/world`) y aplica el estado sin recompone la escena; si el motor cae, el sondeo degrada en silencio (un `console.warn`, no spam) y la geometría sigue viva.
 
 El **identificador lógico es estable** aunque cambie el modelo que lo representa. Al recibir estado nuevo, se actualizan modelos, indicadores, nivel de agua y luces **sin re-simular nada localmente** ([ADR-0001](./decisions/0001-go-authoritative-simulation.md)).
 

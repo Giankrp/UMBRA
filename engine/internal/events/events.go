@@ -4,11 +4,11 @@
 // las acciones del usuario).
 package events
 
-// HistorialMaximo: el mundo en memoria guarda como mucho los N
+// HistorialMaximo el mundo en memoria guarda como mucho los N
 // acontecimientos más recientes (FIFO; docs/SIMULATION.md: historial acotado).
 const HistorialMaximo = 120
 
-// Acontecimiento: una transición observada, con el tiempo simulado (nunca
+// Acontecimiento una transición observada, con el tiempo simulado (nunca
 // reloj real) en el que ocurrió.
 type Acontecimiento struct {
 	Tiempo  int64  `json:"tiempo"`

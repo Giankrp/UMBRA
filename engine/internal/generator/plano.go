@@ -36,7 +36,7 @@ type Colocacion struct {
 	Tinte      []float64  `json:"tinte,omitempty"`
 }
 
-// Entidad: máquina u objeto colocado (generador, bomba, cuadro eléctrico,
+// Entidad máquina u objeto colocado (generador, bomba, cuadro eléctrico,
 // depósito…). En v0 solo existe su COLOCACIÓN (pipeline paso 6); el estado
 // simulado llega con la Fase 4.
 type Entidad struct {

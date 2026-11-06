@@ -15,5 +15,6 @@ __pycache__/
 # Respaldo automático de Blender (los .blend fuentes sí se versionan)
 assets/blender/*.blend1
 
-# Sistema
+# Sistema y notas locales
 .DS_Store
+*.txt

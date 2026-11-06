@@ -13,7 +13,7 @@ import (
 	"github.com/Giankrp/umbra/engine/internal/generator"
 )
 
-// EstadoEntidad: vocabulario mínimo del MVP (encendida/apagada/rota). Las
+// EstadoEntidad vocabulario mínimo del MVP (encendida/apagada/rota). Las
 // transiciones entre estados las decide la simulación, no este paquete.
 type EstadoEntidad string
 
@@ -23,7 +23,7 @@ const (
 	EntidadRota      EstadoEntidad = "rota"
 )
 
-// Sala: habitación con su estado dinámico. La geometría estática (bbox, tipo)
+// Sala habitación con su estado dinámico. La geometría estática (bbox, tipo)
 // proviene del plano; NivelAgua es estado del mundo, normalizado 0–1
 // (0 = seca, 1 = anegada; docs/SIMULATION.md).
 type Sala struct {
@@ -33,7 +33,7 @@ type Sala struct {
 	NivelAgua float64
 }
 
-// Maquina: entidad colocada con su estado lógico. Referencia a la sala por ID
+// Maquina entidad colocada con su estado lógico. Referencia a la sala por ID
 // (ADR-0002: entidades referencian por ID, no por punteros).
 type Maquina struct {
 	ID       string
@@ -44,7 +44,7 @@ type Maquina struct {
 	Estado   EstadoEntidad
 }
 
-// Mundo: el único estado activo en memoria (MVP, docs/API.md). El tiempo solo
+// Mundo el único estado activo en memoria (MVP, docs/API.md). El tiempo solo
 // avanza por la simulación (segundos simulados, nunca de reloj).
 type Mundo struct {
 	// Plano es la descripción estática inmutable sobre la que vive el estado
