@@ -40,23 +40,19 @@ Una **entidad** (generador, bomba, tubería, fuga, luz, sensor, depósito) tiene
 
 La secuencia es orientativa; antes de introducir interacciones complejas entre sistemas se **documenta el orden de actualización**, evitando resultados que dependan accidentalmente del orden de iteración.
 
-## Reglas v0 (implementadas en `engine/internal/simulation`, Fase 4)
+## Reglas v0.1 (implementadas en `engine/internal/simulation`, Fase 5 paso 3)
 
-Concretan los pasos 2–4 y 8 de arriba; todo lo demás (humedad, transiciones,
-acontecimientos) llegará con su regla y su test:
+Concretan los pasos 2–4 y 8 de arriba; todo lo demás (humedad, propagación,
+roturas) llegará con su regla y su test:
 
-- **Fuga**: toda sala gana agua a `FugaPorSegundo = 0.01` (nivel normalizado/s).
-- **Bombeo**: cada bomba `encendida` drena SU sala a `BombeoPorSegundo = 0.02`;
-  otras máquinas encendidas NO drenan. Sin electricidad todavía: `encender` es
-  acción directa del usuario vía `POST /api/entities/{id}/action`.
-- **Clamp**: nivel siempre en [0, 1]; `tiempoSimulado` acumula solo segundos
-  declarados por los ticks (nunca reloj real).
+- **Fuga localizada**: SOLO las salas con una entidad `fuga` activa acumulan agua, a `FugaPorSegundo = 0.01` **por cada fuga** en la sala (2 fugas = doble riego). Sin fuga, la sala permanece seca. El generador v3 garantiza **una fuga estructural en toda sala de bombeo** (reserva de celda: el agua nace donde está la defensa; ley de reparto: todo mundo de ≥2 salas tiene al menos una sala de bombas) más **0–2 decorativas** — esas son el caos verdadero: no hay forma de pararlas hasta que exista la regla de reparación. Invariante verificada por barrido en tests (120 semillas × tamaños 1–8).
+- **Bombeo**: cada bomba `encendida` drena SU sala a `BombeoPorSegundo = 0.02`, **solo si hay corriente**. Otras máquinas encendidas NO drenan.
+- **Electricidad v0 (red global)**: hay corriente si ≥1 generador del complejo está `encendida`. El corte de corriente NO muta estados (la bomba encendida sigue encendida — simplemente no bombea); la vista expone `corriente` para que el frontend refleje sin interpretar (ADR-0001). Sin cableado espacial ni tensión por sala: eso pedirá su regla si algún día hace falta.
+- **Clamp**: nivel siempre en [0, 1]; `tiempoSimulado` acumula solo segundos declarados por los ticks (nunca reloj real).
 - **Tick**: `simulation.Avanzar(mundo, dt)` con dt entero en 1–300 s
   (`DuracionMaxima`) — fuera de rango, `ErrTiempoInvalido` y **el mundo no se
   muta** (rechazo antes de tocar nada).
-- **Acciones**: `encender/apagar` idempotentes; una máquina `rota` no admite
-  operación (no existe reparación en v0). Rotura aún no la produce nadie: es
-  de las primeras reglas cuando llegue la Fase 4 avanzada.
+- **Acciones**: `encender/apagar` solo en `bomba`/`generador` (idempotentes; `fuga` y demás reciben `ACCION_NO_PERMITIDA`); una máquina `rota` no admite operación (no existe reparación en v0). Rotura aún no la produce nadie: es de las primeras reglas cuando llegue la Fase 4 avanzada.
 - **Orden determinista**: drenajes y salas procesados por ID ordenado — el
   resultado no depende del orden de iteración de maps.
 - **Garantía de máquinas**: las salas cuyo perfil exige ≥1 máquina nacen con

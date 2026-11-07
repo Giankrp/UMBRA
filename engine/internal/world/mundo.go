@@ -34,7 +34,8 @@ type Sala struct {
 }
 
 // Maquina entidad colocada con su estado lógico. Referencia a la sala por ID
-// (ADR-0002: entidades referencian por ID, no por punteros).
+// (ADR-0002: entidades referencian por ID, no por punteros). Qué significan
+// los tipos (`bomba`, `generador`, `fuga`…) lo decide `simulation`, no aquí.
 type Maquina struct {
 	ID       string
 	Tipo     string

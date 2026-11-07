@@ -2,14 +2,16 @@
 // (docs/SIMULATION.md). Dirección de dependencias ADR-0002: api → simulation →
 // world — este paquete muta el estado de `world` pero `world` no lo conoce.
 //
-// Reglas v0 (Fase 4 en curso):
-//   - Fuga: cada sala acumula agua a ritmo constante FugaPorSegundo.
-//   - Bombeo: cada bomba `encendida` drena su propia sala a BombeoPorSegundo
-//     (máquinas de otro tipo, aunque estén encendidas, NO drenan).
+// Reglas v0.1 (Fase 5 paso 3 — A+B):
+//   - Fuga: SOLO las salas con una fuga activa (tipo `fuga`) acumulan agua a
+//     FugaPorSegundo POR FUGA. Las salas secas sin fuga se quedan secas.
+//   - Bombeo: cada bomba `encendida` drena su propia sala a
+//     BombeoPorSegundo, PERO solo si hay corriente (≥1 generador encendido
+//     en el complejo — red global v0, sin cableado espacial).
 //   - Nivel siempre clampeado a [0, 1] (docs/SIMULATION.md: normalizado).
 //
-// Nada de electricidad, roturas aleatorias ni propagación entre salas todavía:
-// eso pedirá su regla y su test cuando llegue, no se especula ahora.
+// Nada de roturas aleatorias ni propagación entre salas todavía: eso pedirá
+// su regla y su test cuando llegue, no se especula ahora.
 package simulation
 
 import (
@@ -26,9 +28,18 @@ import (
 // aquí y el test de determinismo sigue valiendo (mismo estado + mismo dt →
 // mismo resultado).
 const (
-	FugaPorSegundo   = 0.01 // cada sala gana agua por segundo simulado
-	BombeoPorSegundo = 0.02 // cada bomba encendida drena su sala por segundo
+	FugaPorSegundo   = 0.01 // nivel/s por CADA fuga activa (no global)
+	BombeoPorSegundo = 0.02 // cada bomba encendida CON CORRIENTE drena su sala/s
 	DuracionMaxima   = 300  // segundos por tick (techo anti-tick-gigante)
+)
+
+// Tipos con papel en las reglas v0.1. Son vocabulario del DOMINIO (la sala
+// de bombas no existe sin `bomba`): `world` guarda el tipo como string opaco
+// y quien le da semántica es este paquete.
+const (
+	TipoBomba     = "bomba"
+	TipoFuga      = "fuga"
+	TipoGenerador = "generador"
 )
 
 // Errores de regla: el límite los traduce a códigos HTTP (docs/API.md).
@@ -45,20 +56,49 @@ const (
 	AccionApagar   = "apagar"
 )
 
+// CorrienteDisponible dice si el complejo tiene energía: la red v0 es GLOBAL
+// — con AL MENOS un generador encendido basta (sin cableado espacial; doc
+// SIMULATION.md "Eléctrico"). La expone también la vista de API para que el
+// frontend refleje sin interpretar reglas (ADR-0001).
+func CorrienteDisponible(m *world.Mundo) bool {
+	for _, id := range idsDeMaquinas(m) {
+		e := m.Maquinas[id]
+		if e.Tipo == TipoGenerador && e.Estado == world.EntidadEncendida {
+			return true
+		}
+	}
+	return false
+}
+
+// Accionable: solo bombas y generadores admiten encender/apagar. Una `fuga`
+// no es operable (no hay "encender una rotura de tubería" en el vocabulario
+// del dominio); el resto de máquinas tampoco en v0.
+func Accionable(e *world.Maquina) bool {
+	return e.Tipo == TipoBomba || e.Tipo == TipoGenerador
+}
+
 // Avanzar aplica las reglas `segundos` de simulación al mundo y acumula el
 // tiempo. Determinista por construcción: las salas se procesan ordenadas por
-// ID y los drenajes se suman sobre máquinas ordenadas — cero dependencia del
+// ID y los aportes/drenajes se suman sobre máquinas ordenadas — cero dependencia del
 // orden de iteración de maps (docs/PROCEDURAL-GENERATION.md).
 func Avanzar(m *world.Mundo, segundos int64) error {
 	if segundos <= 0 || segundos > DuracionMaxima {
 		return fmt.Errorf("%w: %d (permitido 1–%d)", ErrTiempoInvalido, segundos, DuracionMaxima)
 	}
 
-	// Drenaje por sala: bombas encendidas, contado sobre IDs ordenados.
+	// Aporte por sala: solo donde hay una fuga activa. Drenaje por sala: solo
+	// bombas encendidas Y si la red global tiene corriente (≥1 generador
+	// encendido; la corriente no apaga las bombas — el estado que el usuario
+	// pidió sigue siendo verdad, simplemente no bombearán).
+	fugas := map[string]int{}
 	drenaje := map[string]int{}
+	corriente := CorrienteDisponible(m)
 	for _, id := range idsDeMaquinas(m) {
 		e := m.Maquinas[id]
-		if e.Tipo == "bomba" && e.Estado == world.EntidadEncendida {
+		switch {
+		case e.Tipo == TipoFuga:
+			fugas[e.SalaID]++
+		case e.Tipo == TipoBomba && corriente && e.Estado == world.EntidadEncendida:
 			drenaje[e.SalaID]++
 		}
 	}
@@ -66,7 +106,7 @@ func Avanzar(m *world.Mundo, segundos int64) error {
 	for _, id := range idsDeSalas(m) {
 		s := m.Salas[id]
 		antes := s.NivelAgua
-		variacion := (FugaPorSegundo - float64(drenaje[id])*BombeoPorSegundo) * float64(segundos)
+		variacion := (float64(fugas[id])*FugaPorSegundo - float64(drenaje[id])*BombeoPorSegundo) * float64(segundos)
 		s.NivelAgua = math.Min(1.0, math.Max(0.0, s.NivelAgua+variacion))
 		// Acontecimientos SOLO en la transición (una vez al cruzar el umbral),
 		// con el tiempo simulado resultante del tick.
@@ -96,6 +136,9 @@ func Actuar(m *world.Mundo, id, accion string) error {
 	e, ok := m.Maquinas[id]
 	if !ok {
 		return fmt.Errorf("%w: %q", ErrEntidadNoEncontrada, id)
+	}
+	if !Accionable(e) {
+		return fmt.Errorf("%w: %s (%s) no admite operaciones", ErrAccionNoPermitida, id, e.Tipo)
 	}
 	switch accion {
 	case AccionEncender:

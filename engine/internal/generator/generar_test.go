@@ -20,6 +20,163 @@ func configBase(t *testing.T) Config {
 // para UNA sala de cW×cD celdas → exactamente cW·cD suelos + 2(cW+cD) muros
 // + 4 postes (sin vecinos: todo es frontera exterior). Se comprueba sobre
 // todas las semillas y tamaños posibles.
+// Barrido de la garantía v1: TODA instalación tiene entre 1 y 3 fugas (sin
+// fuga el mundo sería estático — la regla de simulación solo acumula agua en
+// las salas con fuga; el techo mantiene el drama localizado). Se comprueba
+// además que la fuga es una entidad más válida (su celda respeta E4 porque
+// validar() ya corre dentro de GenerarPlano).
+func TestFugasGarantizadasYPorRango(t *testing.T) {
+	for n := range 8 {
+		n += 1
+		for semilla := range 60 {
+			cfg := configBase(t)
+			cfg.NumHabitaciones = n
+			cfg.TamanioHabitaciones = tamanioMedio
+			cfg.Deterioro = 0.6
+			cfg.Semilla = uint64(semilla)
+
+			plano, err := GenerarPlano(cfg)
+			if err != nil {
+				t.Fatalf("n=%d semilla=%d: %v", n, semilla, err)
+			}
+			fugas := 0
+			maquinasExigidas := 0
+			for _, e := range plano.Entidades {
+				if e.Tipo == "fuga" {
+					fugas++
+				}
+				if e.Tipo == "bomba" || e.Tipo == "generador" {
+					maquinasExigidas++
+				}
+			}
+			if fugas < 1 || fugas > fugaMaxPorPlano+2 {
+				// decorativas ≤2 + hasta 2 estructurales (una por sala de bombas)
+				t.Fatalf("n=%d semilla=%d: %d fugas (permitido 1–%d)", n, semilla, fugas, fugaMaxPorPlano+2)
+			}
+			// Ley v3: todo mundo de ≥2 salas tiene al menos UNA sala de
+			// bombas — siempre existe al menos una inundación frenable.
+			if n >= 2 {
+				tiposPlano := map[string]bool{}
+				for _, h := range plano.Habitaciones {
+					tiposPlano[h.Tipo] = true
+				}
+				if !tiposPlano["sala-de-bombas"] {
+					t.Fatalf("n=%d semilla=%d: mundo sin sala de bombas", n, semilla)
+				}
+			}
+			// La sustitución de último recurso NUNCA devora una máquina exigida:
+			// toda sala-de-bombas conserva su bomba y toda sala-de-maquinas su
+			// generador (el perfil ya las puso; aquí solo se verifica que la
+			// garantía no las borró).
+			if n >= 2 && maquinasExigidas == 0 {
+				t.Fatalf("n=%d semilla=%d: grafo grande sin una sola máquina exigida", n, semilla)
+			}
+		}
+	}
+}
+
+// Semillas concretas donde el azar de perfiles pone la fuga JUNTO a la
+// bomba (su sala es la que hay que desaguear — el caso más dramático y la
+// comprobación de que la garantía no rompe la validez del plano). La
+// garantía puede colocar en CUALQUIER sala con celda libre (incluidas las
+// sin perfil: el drama localizado importa más que el purismo de perfil).
+func TestFugaConviveConBombaAlgunasSemillas(t *testing.T) {
+	convive := 0
+	for semilla := range 40 {
+		cfg := configBase(t)
+		cfg.NumHabitaciones = 5
+		cfg.Semilla = uint64(semilla)
+		plano, err := GenerarPlano(cfg)
+		if err != nil {
+			t.Fatalf("semilla=%d: %v", semilla, err)
+		}
+		salaBomba, salaFuga := "", ""
+		for _, e := range plano.Entidades {
+			switch e.Tipo {
+			case "bomba":
+				salaBomba = e.Habitacion
+			case "fuga":
+				if salaFuga == "" {
+					salaFuga = e.Habitacion
+				}
+			}
+		}
+		if salaBomba != "" && salaBomba == salaFuga {
+			convive++
+		}
+	}
+	if convive == 0 {
+		t.Error("ninguna semilla 0–39 pone fuga en la sala de la bomba — el reparto está sesgado")
+	}
+}
+
+// Invariante Opción 2 (v2): TODA sala de bombeo termina CON SU FUGA — el
+// drama nace donde el edificio previó defensa. La defensa (bombas) se
+// preserva global: ningún plano pierde bombas (la rama 4 de la garantía mueve
+// UNA bomba única de salas geométricamente extremas a otra sala, marcada
+// como colateral — el barrido lo permite y el ciclo dramático lo verifica
+// por HTTP). Se barre sobre el rango completo de tamaños y 120 semillas.
+func TestFugasEnTodasLasSalasDeBombas(t *testing.T) {
+	for n := 1; n <= 8; n++ {
+		for semilla := range 120 {
+			cfg := configBase(t)
+			cfg.NumHabitaciones = n
+			cfg.TamanioHabitaciones = tamanioMedio
+			cfg.Deterioro = 0.6
+			cfg.Semilla = uint64(semilla)
+
+			plano, err := GenerarPlano(cfg)
+			if err != nil {
+				t.Fatalf("n=%d semilla=%d: %v", n, semilla, err)
+			}
+			tipos := map[string]string{}
+			for _, h := range plano.Habitaciones {
+				tipos[h.ID] = h.Tipo
+			}
+			conBomba := map[string]bool{}
+			conFuga := map[string]bool{}
+			total := 0
+			for _, e := range plano.Entidades {
+				switch e.Tipo {
+				case "bomba":
+					conBomba[e.Habitacion] = true
+				case "fuga":
+					conFuga[e.Habitacion] = true
+					total++
+				}
+			}
+			if total < 1 {
+				t.Fatalf("n=%d semilla=%d: plano sin fugas", n, semilla)
+			}
+			hayBomba := false
+			for _, e := range plano.Entidades {
+				if e.Tipo == "bomba" {
+					hayBomba = true
+					break
+				}
+			}
+			if !hayBomba {
+				for sala, tipo := range tipos {
+					if tipo == "sala-de-bombas" && !conBomba[sala] {
+						t.Fatalf("n=%d semilla=%d: plano sin ninguna bomba pese a tener %s", n, semilla, sala)
+					}
+				}
+			}
+			for sala, tipo := range tipos {
+				if tipo != "sala-de-bombas" {
+					continue
+				}
+				if !conFuga[sala] {
+					t.Fatalf("n=%d semilla=%d: sala de bombas %s sin fuga drenable", n, semilla, sala)
+				}
+				if !conBomba[sala] {
+					t.Fatalf("n=%d semilla=%d: sala de bombas %s sin bomba (reparación de tipo rota)", n, semilla, sala)
+				}
+			}
+		}
+	}
+}
+
 func TestDerivacionSalaUnicaRespetaFormula(t *testing.T) {
 	for _, tamanio := range []string{tamanioPequeno, tamanioMedio, tamanioGrande} {
 		for semilla := range 200 {

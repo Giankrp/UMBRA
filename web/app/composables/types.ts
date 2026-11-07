@@ -23,6 +23,7 @@ export interface AcontecimientoVista {
 
 export interface MundoVista {
   acontecimientos: AcontecimientoVista[];
+  corriente: boolean;
   maquinas: MaquinaVista[];
   salas: SalaVista[];
   tiempoSimulado: number;

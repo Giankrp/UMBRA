@@ -73,6 +73,8 @@ El visor sondea el mundo cada 2 s reales (un `POST /api/world/tick` de 10 s simu
 
 El **identificador lógico es estable** aunque cambie el modelo que lo representa. Al recibir estado nuevo, se actualizan modelos, indicadores, nivel de agua y luces **sin re-simular nada localmente** ([ADR-0001](./decisions/0001-go-authoritative-simulation.md)).
 
+Añadido en v0.1: `corriente` (la vista la manda el motor) atenúa los pilotos de las máquinas `encendida` sin red (0,8) — se ve la intención sin poder — y el panel muestra el chip de red y la lista de **fugas activas** con su sala.
+
 ## Rendimiento visual
 
 - Evitar geometría innecesariamente duplicada y compartir materiales.

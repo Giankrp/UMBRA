@@ -8,7 +8,9 @@ import (
 	"github.com/Giankrp/umbra/engine/internal/world"
 )
 
-// Mundo de prueba determinista: dos salas (una con bomba), sin azar.
+// Mundo de prueba determinista (reglas v0.1): dos salas con fuga cada una,
+// una bomba y un generador en h1 — así el drenaje puede condicionarse a la
+// corriente sin reescribir cada test.
 func mundoTest(t *testing.T) *world.Mundo {
 	t.Helper()
 	p := generator.Plano{
@@ -20,6 +22,9 @@ func mundoTest(t *testing.T) *world.Mundo {
 		},
 		Entidades: []generator.Entidad{
 			{ID: "e1", Tipo: "bomba", Habitacion: "h1", Posicion: [3]float64{2, 0, 2}},
+			{ID: "e2", Tipo: "generador", Habitacion: "h1", Posicion: [3]float64{2, 0, 2.5}},
+			{ID: "e3", Tipo: "fuga", Habitacion: "h1", Posicion: [3]float64{1, 0, 1}},
+			{ID: "e4", Tipo: "fuga", Habitacion: "h2", Posicion: [3]float64{5, 0, 1}},
 		},
 	}
 	m, err := world.Nuevo(p)
@@ -29,6 +34,8 @@ func mundoTest(t *testing.T) *world.Mundo {
 	return m
 }
 
+// v0.1: SOLO las salas con fuga acumulan (el fixture tiene fuga en ambas →
+// suben las dos; una tercera sala sin fuga probaría lo contrario abajo).
 func TestAvanzarFugaSubeTiempoAcumula(t *testing.T) {
 	m := mundoTest(t)
 	if err := Avanzar(m, 10); err != nil {
@@ -37,7 +44,8 @@ func TestAvanzarFugaSubeTiempoAcumula(t *testing.T) {
 	if m.TiempoSimulado != 10 {
 		t.Errorf("tiempo: %d, want 10", m.TiempoSimulado)
 	}
-	// Bomba apagada → sin drenaje: fuga neta +0.01·10 = 0.1 en ambas salas.
+	// Bomba apagada y generador apagado → sin drenaje: fuga neta +0.01·10 en
+	// cada sala CON FUGA (las dos del fixture).
 	for id, s := range m.Salas {
 		if diff := s.NivelAgua - 0.1; diff > 1e-9 || diff < -1e-9 {
 			t.Errorf("sala %s: agua %v, want 0.1", id, s.NivelAgua)
@@ -47,7 +55,8 @@ func TestAvanzarFugaSubeTiempoAcumula(t *testing.T) {
 
 func TestAvanzarBombaEncendidaDrena(t *testing.T) {
 	m := mundoTest(t)
-	// Pre-anegar las dos salas a tope.
+	// Pre-anegar las dos salas a tope. Bomba sin corriente primero: el mero
+	// hecho de encenderla NO drena si el generador está apagado (regla v0.1).
 	for _, s := range m.Salas {
 		s.NivelAgua = 1.0
 	}
@@ -57,10 +66,23 @@ func TestAvanzarBombaEncendidaDrena(t *testing.T) {
 	if err := Avanzar(m, 10); err != nil {
 		t.Fatal(err)
 	}
+	if got := m.Salas["h1"].NivelAgua; got != 1.0 {
+		t.Fatalf("bomba encendida SIN corriente drenó (%v) — want 1.0", got)
+	}
+	// Corriente: el generador e2 encendido habilita el bombeo.
+	if err := Actuar(m, "e2", AccionEncender); err != nil {
+		t.Fatal(err)
+	}
+	if !CorrienteDisponible(m) {
+		t.Fatal("generador encendido y sigue sin corriente")
+	}
+	if err := Avanzar(m, 10); err != nil {
+		t.Fatal(err)
+	}
 	// h1: fuga 0.01 − bombeo 0.02 = −0.01/s → 1.0 − 0.1 = 0.9
-	// h2: solo fuga → ya estaba a 1 y quedaclampada en 1.
+	// h2: solo fuga → ya estaba a 1 y queda clampeada en 1.
 	if got := m.Salas["h1"].NivelAgua; got < 0.9-1e-9 || got > 0.9+1e-9 {
-		t.Errorf("h1 con bomba encendida: agua %v, want 0.9", got)
+		t.Errorf("h1 con bomba encendida y corriente: agua %v, want 0.9", got)
 	}
 	if got := m.Salas["h2"].NivelAgua; got != 1.0 {
 		t.Errorf("h2 sin bomba: agua %v, want 1.0 (clamp)", got)
@@ -72,12 +94,115 @@ func TestAvanzarClampCero(t *testing.T) {
 	if err := Actuar(m, "e1", AccionEncender); err != nil {
 		t.Fatal(err)
 	}
+	if err := Actuar(m, "e2", AccionEncender); err != nil { // con corriente
+		t.Fatal(err)
+	}
 	m.Salas["h1"].NivelAgua = 0.05
 	if err := Avanzar(m, 100); err != nil { // drenaje neto −1.0 → no pasa de 0
 		t.Fatal(err)
 	}
 	if m.Salas["h1"].NivelAgua != 0 {
 		t.Errorf("h1: %v, want 0 (clamp inferior)", m.Salas["h1"].NivelAgua)
+	}
+}
+
+// Sala sin fuga = sala seca para siempre (sin bombeo que la vacíe ni goteo
+// que la llene): la premisa de "agua solo donde hay fuga".
+func TestSinFugaNoSubeAgua(t *testing.T) {
+	p := generator.Plano{
+		VersionGenerador: generator.Version,
+		Config:           generator.Config{Semilla: 1, NumHabitaciones: 1},
+		Habitaciones: []generator.Habitacion{
+			{ID: "h1", Tipo: "sala-electrica", BBox: [4]float64{0, 0, 4, 4}},
+		},
+		Entidades: []generator.Entidad{
+			{ID: "e1", Tipo: "cuadro-electrico", Habitacion: "h1", Posicion: [3]float64{2, 0, 2}},
+		},
+	}
+	m, err := world.Nuevo(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Avanzar(m, 300); err != nil {
+		t.Fatal(err)
+	}
+	if m.Salas["h1"].NivelAgua != 0 {
+		t.Errorf("sala sin fuga acumuló agua: %v", m.Salas["h1"].NivelAgua)
+	}
+	if CorrienteDisponible(m) {
+		t.Error("un cuadro eléctrico no puede dar corriente")
+	}
+}
+
+// Dos fugas en la misma sala riegan el doble (aportes por máquina, no
+// booleano por sala).
+func TestFugasMultiplesAcumulanDoble(t *testing.T) {
+	p := generator.Plano{
+		VersionGenerador: generator.Version,
+		Config:           generator.Config{Semilla: 1, NumHabitaciones: 1},
+		Habitaciones: []generator.Habitacion{
+			{ID: "h1", Tipo: "almacen", BBox: [4]float64{0, 0, 4, 4}},
+		},
+		Entidades: []generator.Entidad{
+			{ID: "e1", Tipo: "fuga", Habitacion: "h1", Posicion: [3]float64{1, 0, 1}},
+			{ID: "e2", Tipo: "fuga", Habitacion: "h1", Posicion: [3]float64{2, 0, 2}},
+		},
+	}
+	m, err := world.Nuevo(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Avanzar(m, 10); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Salas["h1"].NivelAgua; got < 0.2-1e-9 || got > 0.2+1e-9 {
+		t.Errorf("dos fugas 10 s: agua %v, want 0.2", got)
+	}
+}
+
+// Apagar el último generador corta la red: la bomba encendida sigue
+// encendida (el estado pedido por el usuario es verdad) pero deja de bombear.
+func TestCorteDeCorrienteDetieneDrenaje(t *testing.T) {
+	m := mundoTest(t)
+	_ = Actuar(m, "e1", AccionEncender)
+	_ = Actuar(m, "e2", AccionEncender)
+	m.Salas["h1"].NivelAgua = 0.5
+	if err := Avanzar(m, 10); err != nil { // con corriente: drena
+		t.Fatal(err)
+	}
+	if m.Salas["h1"].NivelAgua >= 0.5 {
+		t.Fatalf("con corriente y bomba encendida no drenó: %v", m.Salas["h1"].NivelAgua)
+	}
+	_ = Actuar(m, "e2", AccionApagar)
+	if CorrienteDisponible(m) {
+		t.Fatal("generador apagado y sigue habiendo corriente")
+	}
+	antes := m.Salas["h1"].NivelAgua
+	if err := Avanzar(m, 10); err != nil { // sin corriente: solo la fuga
+		t.Fatal(err)
+	}
+	if got := m.Salas["h1"].NivelAgua; got <= antes {
+		t.Errorf("sin corriente la sala debería crecer de nuevo: %v → %v", antes, got)
+	}
+	if m.Maquinas["e1"].Estado != world.EntidadEncendida {
+		t.Error("el corte de corriente NO debe cambiar el estado pedido por el usuario")
+	}
+}
+
+// Una fuga no es operable: no admite encender/apagar (ACCION_NO_PERMITIDA).
+func TestFugaNoAccionable(t *testing.T) {
+	m := mundoTest(t)
+	if err := Actuar(m, "e3", AccionEncender); !errors.Is(err, ErrAccionNoPermitida) {
+		t.Errorf("encender una fuga: %v, want ErrAccionNoPermitida", err)
+	}
+	if err := Actuar(m, "e3", AccionApagar); !errors.Is(err, ErrAccionNoPermitida) {
+		t.Errorf("apagar una fuga: %v", err)
+	}
+	if m.Maquinas["e3"].Estado != world.EntidadApagada {
+		t.Error("la acción rechazada mutó la fuga")
+	}
+	if len(m.Acontecimientos) != 0 {
+		t.Errorf("rechazo sin acontecimiento, got %v", m.Acontecimientos)
 	}
 }
 

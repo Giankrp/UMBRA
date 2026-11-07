@@ -6,8 +6,17 @@
 import type { MaquinaVista } from "~/composables/types";
 import { useMundoCompartido } from "~/composables/useMundoCompartido";
 
-const { acontecimientos, accion, accionando, errorMundo, maquinas, salas, tiempoSimulado } =
-  useMundoCompartido();
+const {
+  acontecimientos,
+  accion,
+  accionando,
+  corriente,
+  errorMundo,
+  fugas,
+  maquinas,
+  salas,
+  tiempoSimulado,
+} = useMundoCompartido();
 
 const abierto = ref(true);
 const nombre = (id: string) => id.split("-")[1] ?? id;
@@ -47,6 +56,12 @@ const claseEvento = (codigo: string): string => {
   <aside class="sys-panel">
     <header class="sys-head">
       <span class="sys-title">sistemas</span>
+      <span
+        :class="['sys-red', corriente ? 'con-red' : 'sin-red']"
+        title="corriente del complejo (regla del motor)"
+      >
+        {{ corriente ? "⚡ red" : "sin red" }}
+      </span>
       <span class="sys-reloj">t+{{ tiempoSimulado }} s</span>
       <button type="button" :aria-expanded="abierto" @click="abierto = !abierto">
         {{ abierto ? "—" : "+" }}
@@ -63,6 +78,16 @@ const claseEvento = (codigo: string): string => {
               <span class="sys-nivel" :style="{ width: `${Math.round(s.nivelAgua * 100)}%` }" />
             </span>
             <span class="sys-num">{{ Math.round(s.nivelAgua * 100) }}%</span>
+          </li>
+        </ul>
+      </section>
+      <section v-if="fugas.length > 0">
+        <h3>fugas activas</h3>
+        <ul class="sys-maq">
+          <li v-for="f in fugas" :key="f.id">
+            <span class="sys-id">{{ nombre(f.id) }}</span>
+            <span class="sys-tipo">{{ f.tipo }}</span>
+            <span class="sys-estado" data-estado="rota">riega {{ nombre(f.sala) }}</span>
           </li>
         </ul>
       </section>
@@ -134,6 +159,16 @@ const claseEvento = (codigo: string): string => {
 .sys-reloj {
   margin-left: auto;
   color: #7d8794;
+}
+.sys-red {
+  font-family: ui-monospace, monospace;
+  font-size: 0.7rem;
+}
+.sys-red.con-red {
+  color: #46c78a;
+}
+.sys-red.sin-red {
+  color: #e06666;
 }
 .sys-head button {
   padding: 0 0.45rem;

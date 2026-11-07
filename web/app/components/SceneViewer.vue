@@ -43,10 +43,11 @@ interface HabitacionPlano {
 
 const {
   activar: activarMundo,
+  corriente,
   detener: detenerMundo,
+  maquinas,
   salas,
   tiempoSimulado,
-  maquinas,
 } = useMundoCompartido();
 
 // Placeholder por tipo de entidad — TEMPORAL reglado: los GLB del conjunto
@@ -57,6 +58,9 @@ const cajasPorTipoEntidad: Record<string, { tam: [number, number, number]; color
   bomba: { color: 0x46708a, tam: [0.6, 0.8, 0.6] },
   "cuadro-electrico": { color: 0x3f6b4f, tam: [0.8, 1.6, 0.4] },
   deposito: { color: 0x6b5d4f, tam: [1.0, 1.2, 1.0] },
+  // Fuga: tramo de tubería reventado (placeholder reglado — el GLB vendrá
+  // con el kit Tubería exigible, docs/3D-ASSETS.md #7).
+  fuga: { color: 0x39657a, tam: [0.5, 1.1, 0.5] },
   generador: { color: 0x5d6673, tam: [1.2, 1.0, 0.8] },
 };
 
@@ -100,10 +104,12 @@ const capaDeModulo = (modulo: string): number => {
 };
 
 // Emisión del piloto según el estado que reporta el backend (la decisión de
-// intensidad es visual del frontend; el ESTADO es del motor).
-const intensidadDeEstado = (estado: string): number => {
-  if (estado === "encendida") return 2.4;
+// intensidad es visual del frontend; el ESTADO es del motor). Una máquina
+// "encendida" sin corriente pierde el brillo: se ve la intención sin poder.
+const intensidadDeEstado = (estado: string, hayCorriente: boolean): number => {
+  if (estado === "encendida" && hayCorriente) return 2.4;
   if (estado === "rota") return 1.5;
+  if (estado === "encendida") return 0.8; // pedida pero sin red
   return 0.2;
 };
 
@@ -501,7 +507,7 @@ onMounted(async () => {
     // visual del frontend; el ESTADO es del backend).
     for (const q of maquinas.value) {
       for (const mat of pilotos.get(q.id) ?? []) {
-        mat.emissiveIntensity = intensidadDeEstado(q.estado);
+        mat.emissiveIntensity = intensidadDeEstado(q.estado, corriente.value);
       }
     }
   });

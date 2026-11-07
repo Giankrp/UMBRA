@@ -9,6 +9,9 @@ import type { AcontecimientoVista, MaquinaVista, MundoVista, SalaVista } from "~
 const salas = ref<SalaVista[]>([]);
 const maquinas = ref<MaquinaVista[]>([]);
 const acontecimientos = ref<AcontecimientoVista[]>([]);
+// Corriente: la red global del complejo la DECIDE el motor (la vista la
+// trae); aquí solo se refleja.
+const corriente = ref(false);
 const tiempoSimulado = ref(0);
 const errorMundo = ref<string | null>(null);
 // mapeo id → true mientras hay una acción en vuelo (estado de carga de la UI).
@@ -29,6 +32,7 @@ const refrescar = async (): Promise<void> => {
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const m = (await resp.json()) as MundoVista;
   salas.value = m.salas;
+  corriente.value = m.corriente;
   maquinas.value = m.maquinas;
   acontecimientos.value = m.acontecimientos;
   tiempoSimulado.value = m.tiempoSimulado;
@@ -100,6 +104,7 @@ export const useMundoCompartido = () => ({
     }
     iniciarSondeo();
   },
+  corriente,
   // El visor desmontado (navegación futura) no debe seguir moviendo el reloj.
   detener: () => {
     activo = false;
@@ -109,6 +114,9 @@ export const useMundoCompartido = () => ({
     }
   },
   errorMundo,
+  // Fugas del mundo en vista: las salas que riegan (el panel las lista; la
+  // regla de dónde sube el agua la manda el motor, no esto).
+  fugas: computed(() => maquinas.value.filter((m) => m.tipo === "fuga")),
   maquinas,
   salas,
   tiempoSimulado,

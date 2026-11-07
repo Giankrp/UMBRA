@@ -34,8 +34,10 @@ func TestEventosDeAguaSoloEnTransicion(t *testing.T) {
 		t.Fatalf("tick sin transición repitió avisos: %v", m.Acontecimientos)
 	}
 
-	// Bomba de h1 encendida y 200 s: h1 drena a 0 → secada una vez; h2 sigue anegada.
+	// Bomba de h1 encendida, generador encendido (sin corriente no bombea) y
+	// 200 s: h1 drena a 0 → secada una vez; h2 sigue anegada.
 	_ = Actuar(m, "e1", AccionEncender)
+	_ = Actuar(m, "e2", AccionEncender)
 	if err := Avanzar(m, 200); err != nil {
 		t.Fatal(err)
 	}
@@ -43,8 +45,8 @@ func TestEventosDeAguaSoloEnTransicion(t *testing.T) {
 		m.Acontecimientos[len(m.Acontecimientos)-1].Sala != "h1" {
 		t.Fatalf("falta el aviso de secado de h1: %v", m.Acontecimientos)
 	}
-	if len(m.Acontecimientos) != 4 { // 2 anegadas + encender + secada
-		t.Fatalf("historial: %d, want 4: %v", len(m.Acontecimientos), m.Acontecimientos)
+	if len(m.Acontecimientos) != 5 { // 2 anegadas + encender bomba + encender generador + secada
+		t.Fatalf("historial: %d, want 5: %v", len(m.Acontecimientos), m.Acontecimientos)
 	}
 }
 

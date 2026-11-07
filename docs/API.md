@@ -46,7 +46,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 
 ```json
 {
-  "versionGenerador": "v0",
+  "versionGenerador": "v3",
   "config": { "semilla": 12345, "numHabitaciones": 2, "deterioro": 0.65, "...": "normalizada" },
   "habitaciones": [
     { "id": "h1", "tipo": "almacen", "bbox": [0, 0, 4, 4] },
@@ -92,14 +92,16 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 
 ```json
 {
-  "versionGenerador": "v0",
+  "versionGenerador": "v3",
   "config": { "...": "la normalizada del último generate" },
   "tiempoSimulado": 0,
+  "corriente": false,
   "salas": [
     { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3 }
   ],
   "maquinas": [
-    { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "apagada" }
+    { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "apagada" },
+    { "id": "e2", "tipo": "fuga", "sala": "h2", "posicion": [6.0, 0, 2.0], "yaw": 1.5707963, "estado": "apagada" }
   ],
   "acontecimientos": [
     { "tiempo": 120, "codigo": "sala-anegada", "sala": "h2", "mensaje": "la sala alcanza el nivel máximo de agua" }
@@ -107,8 +109,9 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 }
 ```
 
-- `tiempoSimulado`: segundos simulados acumulados — 0 hasta que exista `tick` (micro-paso 3); nunca reloj de pared ([SIMULATION.md](./SIMULATION.md)).
-- `nivelAgua` normalizado 0–1; `estado ∈ {apagada, encendida, rota}` — las transiciones las decidirá `simulation`.
+- `tiempoSimulado`: segundos simulados acumulados — avanza solo por `tick`, nunca reloj de pared ([SIMULATION.md](./SIMULATION.md)).
+- `corriente`: `true` si AL MENOS un generador del complejo está `encendida` (red global v0.1; regla de `simulation`, la UI solo la refleja).
+- `nivelAgua` normalizado 0–1 — solo sube en salas con una `fuga` activa (SIMULATION.md "Reglas v0.1"); `estado ∈ {apagada, encendida, rota}`: las transiciones las decide `simulation`; las acciones solo admiten `bomba`/`generador` (`409 ACCION_NO_PERMITIDA` para `fuga`/`deposito`/`cuadro-electrico`).
 - **404** `SIN_MUNDO` si aún no se ha generado ninguno.
 
 ## POST `/api/world/tick` — avanzar la simulación

@@ -86,6 +86,19 @@ func rangoCeldas(tamanio string) (int, int) {
 // (tipos funcionales reales) es de la Fase 4.
 var tiposSala = []string{"sala-de-maquinas", "almacen", "sala-electrica", "sala-de-bombas", "pasillo", "habitacion-generica"}
 
+// tipoDeSala: rotación por índice con una LEY de reparto (v3): en mundos de
+// al menos 2 salas, la ÚLTIMA es siempre sala de bombas. Sin ella, un
+// complejo pequeño (n 2–3, que la rotación pura dejaría sin defensa) sería
+// puro desastre sin drama jugable; con ella todo mundo mediano tiene al menos
+// una inundación frenable — y las ruinosas decorativas siguen existiendo.
+func tipoDeSala(i, n int) string {
+	tipo := tiposSala[i%len(tiposSala)]
+	if n >= 2 && i == n-1 {
+		tipo = "sala-de-bombas"
+	}
+	return tipo
+}
+
 // capacidadPuertas las salas con máquina obligada admiten COMO MUCHO 3
 // puertas (padre + 2 hijos): con su suelo mínimo de 2×2 celdas, cada puerta
 // bloquea como mucho 1 celda frente a E4 → siempre queda ≥1 celda libre.
@@ -110,7 +123,7 @@ func generarGrafo(cfg Config, sec *Secuencia) ([]salaColocada, []hueco) {
 	for i := range cfg.NumHabitaciones {
 		w := sec.EnteroEntre(minC, maxC)
 		d := sec.EnteroEntre(minC, maxC)
-		tipo := tiposSala[i%len(tiposSala)]
+		tipo := tipoDeSala(i, cfg.NumHabitaciones)
 		// Suelo de tamaño para salas que exigen máquina: 2×2 celdas como
 		// mínimo (garantía estructural de al menos una celda libre, ver
 		// capacidadPuertas).
@@ -144,7 +157,56 @@ func generarGrafo(cfg Config, sec *Secuencia) ([]salaColocada, []hueco) {
 		}
 		salas = append(salas, s)
 	}
+	// Reparación de tipo (ley v3): la sala de bombeo jamás puede nacer sin
+	// espacio para su defensa y su agua. Con E4 + puerta de hijo, una 2×2
+	// puede saturarse a CERO celdas libres (las 4 en paso de puerta): si eso
+	// ocurre en una sala de bombas, se DEGRADA a pasillo y se PROMOCIONA la
+	// sala no-bombas con más espacio (≥2 libres: bomba + agua caben sin
+	// invadirse), en orden de grafo y prefiriendo salas de máquinas →
+	// pasillo → genérica → almacén → eléctrica. Sin geometría nueva: mismo
+	// grafo, mismo PRNG consumido; solo cambian etiquetas de tipo.
+	repararTipoSalaDeBombas(&salas, huecos)
 	return salas, huecos
+}
+
+// repararTipoSalaDeBombas — ver el pase en generarGrafo. Determinista:
+// recorre listas ordenadas, sin maps.
+func repararTipoSalaDeBombas(salas *[]salaColocada, huecos []hueco) {
+	esPump := func(t string) bool { return t == "sala-de-bombas" }
+	viable := func(s salaColocada) bool { return len(celdasLibresDe(s, huecos, map[[2]int]bool{})) >= 2 }
+	for {
+		rota := -1
+		for i, s := range *salas {
+			if esPump(s.tipo) && !viable(s) {
+				rota = i
+				break
+			}
+		}
+		if rota < 0 {
+			return
+		}
+		ordenPref := []string{"sala-de-maquinas", "pasillo", "habitacion-generica", "almacen", "sala-electrica"}
+		candidato := -1
+		for _, pref := range ordenPref {
+			for i, s := range *salas {
+				if i == rota || esPump(s.tipo) {
+					continue
+				}
+				if s.tipo == pref && viable(s) {
+					candidato = i
+					break
+				}
+			}
+			if candidato >= 0 {
+				break
+			}
+		}
+		(*salas)[rota].tipo = "pasillo"
+		if candidato < 0 {
+			return // sin candidato: el barrido de tests denunciaría la ley rota
+		}
+		(*salas)[candidato].tipo = "sala-de-bombas"
+	}
 }
 
 // anexar busca posiciones libres adyacentes a la masa ya colocada. Orden de

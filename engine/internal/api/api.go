@@ -74,6 +74,7 @@ type maquinaVista struct {
 
 type respuestaMundo struct {
 	Acontecimientos  []events.Acontecimiento `json:"acontecimientos"`
+	Corriente        bool                    `json:"corriente"` // red global v0 (regla de simulation)
 	Config           generator.Config        `json:"config"`
 	Maquinas         []maquinaVista          `json:"maquinas"`
 	Salas            []salaVista             `json:"salas"`
@@ -239,6 +240,7 @@ func (m *motor) accionEntidad(w http.ResponseWriter, r *http.Request) {
 // PRECONDITION: con el mutex del motor tomado.
 func vista(m *world.Mundo) respuestaMundo {
 	resp := respuestaMundo{
+		Corriente:        simulation.CorrienteDisponible(m),
 		Config:           m.Plano.Config,
 		VersionGenerador: m.Plano.VersionGenerador,
 		TiempoSimulado:   m.TiempoSimulado,

@@ -400,12 +400,28 @@ func TestTickSinMundoYConMundo(t *testing.T) {
 	if tiempo, _ := v["tiempoSimulado"].(float64); tiempo != 10 {
 		t.Errorf("tiempoSimulado: %v, want 10", v["tiempoSimulado"])
 	}
-	// Bombas apagadas: la fuga sube el agua en todas las salas.
+	// Regla v0.1: el agua sube SOLO en las salas con una fuga (semilla 5 dos
+	// salas: la garantía puso una). El resto permanece exactamente en 0.
 	salas, _ := v["salas"].([]any)
+	maquinas, _ := v["maquinas"].([]any)
+	conFuga := map[string]bool{}
+	for _, mq := range maquinas {
+		if mm, _ := mq.(map[string]any); mm["tipo"] == "fuga" {
+			conFuga[mm["sala"].(string)] = true
+		}
+	}
+	if len(conFuga) == 0 {
+		t.Fatal("mundo sin ninguna fuga — la garantía del generador falló")
+	}
 	for _, s := range salas {
 		sm, _ := s.(map[string]any)
-		if nivel, _ := sm["nivelAgua"].(float64); nivel <= 0 {
-			t.Errorf("sala %v: agua %v tras 10 s de fuga, want > 0", sm["id"], sm["nivelAgua"])
+		nivel, _ := sm["nivelAgua"].(float64)
+		id, _ := sm["id"].(string)
+		if conFuga[id] && nivel <= 0 {
+			t.Errorf("sala con fuga %v: agua %v tras 10 s, want > 0", id, nivel)
+		}
+		if !conFuga[id] && nivel != 0 {
+			t.Errorf("sala sin fuga %v: agua %v, want 0", id, nivel)
 		}
 	}
 }
@@ -425,61 +441,112 @@ func TestTickValidaSegundos(t *testing.T) {
 func TestAccionEntidadYDesague(t *testing.T) {
 	srv := httptest.NewServer(New())
 	defer srv.Close()
-	// 5 salas: por rotación de tipos, la 4ª es sala-de-bombas → garantiza bomba.
-	postGenerar(t, srv.URL, `{"numHabitaciones":5,"semilla":5}`)
+	// seed 2026 con 4 salas (verificado contra el generador v1): generador e1
+	// en h1, fuga e4 en h2, bombas e6/e7 en h4 → solo h2 gana agua; h4 drena
+	// solo si ADEMÁS hay corriente.
+	postGenerar(t, srv.URL, `{"numHabitaciones":4,"semilla":2026}`)
 
 	mundo := getMundo(t, srv.URL)
-	var bomba maquinaVista
-	encontrada := false
+	var bomba, generador, fuga maquinaVista
 	for _, mq := range mundo.Maquinas {
-		if mq.Tipo == "bomba" {
-			bomba = mq
-			encontrada = true
-			break
+		switch mq.Tipo {
+		case "bomba":
+			if bomba.ID == "" {
+				bomba = mq
+			}
+		case "generador":
+			if generador.ID == "" {
+				generador = mq
+			}
+		case "fuga":
+			fuga = mq
 		}
 	}
-	if !encontrada {
-		t.Fatal("semilla 5 con 5 salas sin bomba — el perfil de sala-de-bombas falló")
+	if bomba.ID == "" || generador.ID == "" || fuga.ID == "" {
+		t.Fatalf("seed 2026 sin trío bomba/generador/fuga: %v %v %v", bomba, generador, fuga)
+	}
+	if mundo.Corriente {
+		t.Fatal("corriente con todos los generadores apagados")
 	}
 
-	// Acciones inválidas / inexistentes.
+	// Acciones inválidas / inexistentes / no operables.
 	if code, v := post(t, srv.URL+"/api/entities/no-existe/action", `{"accion":"encender"}`); code != 404 || codigoError(v) != "ENTIDAD_NO_ENCONTRADA" {
 		t.Errorf("entidad inexistente: %d %v", code, v)
 	}
 	if code, v := post(t, srv.URL+"/api/entities/"+bomba.ID+"/action", `{"accion":"volar"}`); code != 400 || codigoError(v) != "ACCION_INVALIDA" {
 		t.Errorf("acción inválida: %d %v", code, v)
 	}
-
-	// Pre-anegar con ticks (bomba apagada).
-	post(t, srv.URL+"/api/world/tick", `{"segundos":60}`)
-	nivelesAntes := map[string]float64{}
-	for _, s := range getMundo(t, srv.URL).Salas {
-		nivelesAntes[s.ID] = s.NivelAgua
-	}
-	if nivelesAntes[bomba.Sala] <= 0 {
-		t.Fatalf("pre-anegar no subió el agua: %v", nivelesAntes[bomba.Sala])
+	if code, v := post(t, srv.URL+"/api/entities/"+fuga.ID+"/action", `{"accion":"encender"}`); code != 409 || codigoError(v) != "ACCION_NO_PERMITIDA" {
+		t.Errorf("encender una fuga: %d %v, want 409 ACCION_NO_PERMITIDA", code, v)
 	}
 
-	code, v := post(t, srv.URL+"/api/entities/"+bomba.ID+"/action", `{"accion":"encender"}`)
-	if code != 200 {
-		t.Fatalf("encender bomba: %d %v", code, v)
+	// v2 (Opción 2): la sala de bombeo SIEMPRE tiene su fuga; puede haber
+	// más (decorativas). Solo las salas con fuga suben; el resto permanece
+	// exactamente en 0.
+	post(t, srv.URL+"/api/world/tick", `{"segundos":30}`)
+	conFuga := map[string]bool{}
+	for _, mq := range getMundo(t, srv.URL).Maquinas {
+		if mq.Tipo == "fuga" {
+			conFuga[mq.Sala] = true
+		}
 	}
-	// La acción no avanza el tiempo: los niveles no cambian.
+	if !conFuga[bomba.Sala] {
+		t.Fatalf("v2: la sala de bombeo %s debería tener su fuga propia", bomba.Sala)
+	}
+	niveles := map[string]float64{}
 	for _, s := range getMundo(t, srv.URL).Salas {
-		if s.NivelAgua != nivelesAntes[s.ID] {
-			t.Errorf("la acción mutó el agua (%s: %v vs %v)", s.ID, s.NivelAgua, nivelesAntes[s.ID])
+		niveles[s.ID] = s.NivelAgua
+	}
+	for id, v := range niveles {
+		if conFuga[id] && v <= 0 {
+			t.Errorf("sala con fuga %s no subió: %v", id, v)
+		}
+		if !conFuga[id] && v != 0 {
+			t.Errorf("sala %s sin fuga ganó agua: %v", id, v)
 		}
 	}
 
-	// 30 s con la bomba encendida: su sala BAJA, las demás SUBEN.
+	// Bomba encendida SIN corriente: no drena (su sala con fuga sigue subiendo).
+	if code, v := post(t, srv.URL+"/api/entities/"+bomba.ID+"/action", `{"accion":"encender"}`); code != 200 {
+		t.Fatalf("encender bomba: %d %v", code, v)
+	}
 	post(t, srv.URL+"/api/world/tick", `{"segundos":30}`)
-	for _, s := range getMundo(t, srv.URL).Salas {
-		antes := nivelesAntes[s.ID]
-		switch {
-		case s.ID == bomba.Sala && s.NivelAgua >= antes:
-			t.Errorf("bomba encendida y %s no drenó: %v → %v", s.ID, antes, s.NivelAgua)
-		case s.ID != bomba.Sala && s.NivelAgua <= antes && antes < 1.0:
-			t.Errorf("%s sin bomba no subió: %v → %v", s.ID, antes, s.NivelAgua)
+	if got := getMundo(t, srv.URL); got.Corriente {
+		t.Error("corriente solo con la bomba encendida")
+	} else {
+		for _, s := range got.Salas {
+			if conFuga[s.ID] && s.NivelAgua <= niveles[s.ID] {
+				t.Errorf("bomba sin corriente drenó la sala con fuga %s: %v → %v", s.ID, niveles[s.ID], s.NivelAgua)
+			}
+		}
+	}
+
+	// Generador encendido → corriente en la vista → la bomba drena SU sala
+	// (v2: la bomba vive justo donde está su fuga — el ciclo dramático
+	// completo visible por HTTP: subir → red on → bajar).
+	if code, v := post(t, srv.URL+"/api/entities/"+generador.ID+"/action", `{"accion":"encender"}`); code != 200 {
+		t.Fatalf("encender generador: %d %v", code, v)
+	}
+	if !getMundo(t, srv.URL).Corriente {
+		t.Fatal("generador encendido y la vista sigue sin corriente")
+	}
+	post(t, srv.URL+"/api/world/tick", `{"segundos":60}`)
+	crecido := getMundo(t, srv.URL)
+	salaBomba := -1.0
+	for _, s := range crecido.Salas {
+		if s.ID == bomba.Sala {
+			salaBomba = s.NivelAgua
+		}
+	}
+	if salaBomba >= niveles[bomba.Sala] {
+		t.Errorf("bomba con corriente no drenó su sala: %v → %v", niveles[bomba.Sala], salaBomba)
+	}
+	for _, s := range crecido.Salas {
+		if s.ID != bomba.Sala && conFuga[s.ID] && s.NivelAgua <= niveles[s.ID] && niveles[s.ID] < 1.0 {
+			t.Errorf("la sala con fuga %s dejó de crecer: %v → %v", s.ID, niveles[s.ID], s.NivelAgua)
+		}
+		if !conFuga[s.ID] && s.NivelAgua != 0 {
+			t.Errorf("sala %s sin fuga se humedeció con la red en marcha: %v", s.ID, s.NivelAgua)
 		}
 	}
 
@@ -529,7 +596,16 @@ func TestAcontecimientosEnVista(t *testing.T) {
 		t.Fatalf("historial inicial: %#v, want lista vacía no-nil", mundo.Acontecimientos)
 	}
 
-	// 300 s de fuga: ambas salas suben y se anegan → exactamente 2 avisos.
+	// 300 s: SOLO las salas con fuga se anegan → exactamente un aviso por
+	// cada una; las salas sin fuga no se mojan y no generan nada. (v3: con
+	// n=2 h2 es sala de bombas forzada → tiene fuga estructural segura; h1
+	// puede tenerla o no según el azar decorativo.)
+	conFuga := map[string]bool{}
+	for _, mq := range mundo.Maquinas {
+		if mq.Tipo == "fuga" {
+			conFuga[mq.Sala] = true
+		}
+	}
 	post(t, srv.URL+"/api/world/tick", `{"segundos":300}`)
 	mundo = getMundo(t, srv.URL)
 	anegadas := 0
@@ -538,24 +614,36 @@ func TestAcontecimientosEnVista(t *testing.T) {
 			anegadas++
 		}
 	}
-	if anegadas != 2 {
-		t.Fatalf("avisos de anegación: %d, want 2 (uno por sala, no por tick): %v", anegadas, mundo.Acontecimientos)
+	if anegadas != len(conFuga) {
+		t.Fatalf("avisos de anegación: %d, want %d (uno por sala con fuga): %v", anegadas, len(conFuga), mundo.Acontecimientos)
+	}
+	for _, s := range mundo.Salas {
+		if !conFuga[s.ID] && s.NivelAgua != 0 {
+			t.Errorf("sala sin fuga %s con agua %v", s.ID, s.NivelAgua)
+		}
 	}
 
 	// tick extra sin transición: no repite.
 	post(t, srv.URL+"/api/world/tick", `{"segundos":60}`)
-	if got := len(getMundo(t, srv.URL).Acontecimientos); got != 2 {
-		t.Errorf("historial tras tick sin transición: %d, want 2", got)
+	if got := len(getMundo(t, srv.URL).Acontecimientos); got != len(conFuga) {
+		t.Errorf("historial tras tick sin transición: %d, want %d", got, len(conFuga))
 	}
 
 	// Acción sobre la primera máquina → un evento más.
-	primera := mundo.Maquinas[0].ID
-	post(t, srv.URL+"/api/entities/"+primera+"/action", `{"accion":"encender"}`)
-	final := getMundo(t, srv.URL)
-	if len(final.Acontecimientos) != 3 {
-		t.Fatalf("historial tras acción: %d, want 3: %v", len(final.Acontecimientos), final.Acontecimientos)
+	accionable := mundo.Maquinas[0]
+	for _, mq := range mundo.Maquinas {
+		if mq.Tipo == "bomba" || mq.Tipo == "generador" {
+			accionable = mq
+			break
+		}
 	}
-	if ultimo := final.Acontecimientos[2]; ultimo.Codigo != "maquina-encendida" || ultimo.Maquina != primera {
+	post(t, srv.URL+"/api/entities/"+accionable.ID+"/action", `{"accion":"encender"}`)
+	final := getMundo(t, srv.URL)
+	want := len(conFuga) + 1
+	if len(final.Acontecimientos) != want {
+		t.Fatalf("historial tras acción: %d, want %d: %v", len(final.Acontecimientos), want, final.Acontecimientos)
+	}
+	if ultimo := final.Acontecimientos[len(final.Acontecimientos)-1]; ultimo.Codigo != "maquina-encendida" || ultimo.Maquina != accionable.ID {
 		t.Errorf("evento de acción: %+v", ultimo)
 	}
 }
