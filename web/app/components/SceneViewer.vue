@@ -131,6 +131,9 @@ onMounted(async () => {
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Respuesta fílmica: sin tone mapping los metales y el óxido se ven planos.
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   // Ancho/alto mínimos de 1 px: un clienteWidth 0 daría aspect 0 y una
   // proyección degenerada (todo fuera del frustum = escena "vacía").
   renderer.setSize(Math.max(el.clientWidth, 1), Math.max(el.clientHeight, 1));
@@ -138,6 +141,20 @@ onMounted(async () => {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0e12);
+
+  // Entorno IBL de estudio (RoomEnvironment): da reflejos físicos a los
+  // materiales metálicos sin descargar un HDRI. Es lo que separa "plastilina"
+  // de metal: sin entorno, metalness > 0 se ve negro.
+  let entorno: Tres.Texture | null = null;
+  try {
+    const { RoomEnvironment } = await import("three/addons/environments/RoomEnvironment.js");
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    entorno = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = entorno;
+    pmrem.dispose();
+  } catch {
+    console.warn("[SceneViewer] entorno IBL no disponible; se usan solo luces directas.");
+  }
 
   const camera = new THREE.PerspectiveCamera(
     50,
@@ -208,9 +225,66 @@ onMounted(async () => {
       () =>
         new THREE.MeshStandardMaterial({
           map: oxido,
+          metalness: 0.8,
           normalMap: oxidoNormal,
           roughness: 1.0,
           roughnessMap: oxidoRugosidad,
+        }),
+    );
+
+    // Acero estructural desgastado (`metal-plate`, CC0 ambientCG
+    // MetalPlates002): placas cepilladas con arañazos — la carcasa de
+    // maquinaria, bridas y bastidores. El óxido intenso (steel-rough) queda
+    // para los acentos narrativos (escape, fuga).
+    const [placa, placaNormal, placaRugosidad] = await Promise.all([
+      cargadorTexturas.loadAsync("/textures/metal-plate/albedo.jpg"),
+      cargadorTexturas.loadAsync("/textures/metal-plate/normal.jpg"),
+      cargadorTexturas.loadAsync("/textures/metal-plate/roughness.jpg"),
+    ]);
+    texturas.push(placa, placaNormal, placaRugosidad);
+    for (const textura of [placa, placaNormal, placaRugosidad]) {
+      textura.wrapS = THREE.RepeatWrapping;
+      textura.wrapT = THREE.RepeatWrapping;
+      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    placa.colorSpace = THREE.SRGBColorSpace;
+    materialesPorNombre.set(
+      "metal-plate",
+      () =>
+        new THREE.MeshStandardMaterial({
+          map: placa,
+          metalness: 0.85,
+          normalMap: placaNormal,
+          roughness: 1.0,
+          roughnessMap: placaRugosidad,
+        }),
+    );
+
+    // Chapa pintada envejecida (`painted-steel`, CC0 ambientCG PaintedMetal012):
+    // blanco desconchado con óxido. El COLOR del material del GLB (verde
+    // generador, azul bomba, gris cuadro…) multiplica el albedo en
+    // `reemplazar`, así cada máquina conserva su esmaltado y gana textura.
+    const [pintura, pinturaNormal, pinturaRugosidad] = await Promise.all([
+      cargadorTexturas.loadAsync("/textures/painted-steel/albedo.jpg"),
+      cargadorTexturas.loadAsync("/textures/painted-steel/normal.jpg"),
+      cargadorTexturas.loadAsync("/textures/painted-steel/roughness.jpg"),
+    ]);
+    texturas.push(pintura, pinturaNormal, pinturaRugosidad);
+    for (const textura of [pintura, pinturaNormal, pinturaRugosidad]) {
+      textura.wrapS = THREE.RepeatWrapping;
+      textura.wrapT = THREE.RepeatWrapping;
+      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    pintura.colorSpace = THREE.SRGBColorSpace;
+    materialesPorNombre.set(
+      "painted-steel",
+      () =>
+        new THREE.MeshStandardMaterial({
+          map: pintura,
+          metalness: 0.05,
+          normalMap: pinturaNormal,
+          roughness: 1.0,
+          roughnessMap: pinturaRugosidad,
         }),
     );
   } catch (error) {
@@ -273,10 +347,24 @@ onMounted(async () => {
   const reemplazar = (m: Tres.Material, tinte?: [number, number, number]): Tres.Material => {
     const fabrica = materialesPorNombre.get(m.name);
     if (!fabrica) return m;
+    // El esmalte del GLB sobrevive a la sustitución en la chapa pintada:
+    // color × albedo texturizado = verde/azul/gris real por máquina. El resto
+    // de sets (concreto, óxido) usan su albedo tal cual, como siempre.
+    const colorBase = m instanceof THREE.MeshStandardMaterial ? m.color.clone() : undefined;
     m.dispose();
     const material = fabrica();
     if (tinte) {
       material.color.setRGB(tinte[0], tinte[1], tinte[2]);
+    } else if (m.name === "painted-steel" && colorBase) {
+      // El esmalte del GLB se autoró como color de pantalla; convertirlo de
+      // lineal a sRGB antes del multiply conserva el verde/azul/gris real.
+      material.color.copy(colorBase).convertLinearToSRGB();
+    }
+    // AO horneado (COLOR_0): el GLTFLoader marca vertexColors en el material
+    // original; el nuevo material debe conservarlo o perdemos la suciedad de
+    // las grietas — la mitad del realismo.
+    if (m instanceof THREE.MeshStandardMaterial) {
+      material.vertexColors = m.vertexColors;
     }
     return material;
   };
@@ -551,6 +639,7 @@ onMounted(async () => {
         mats.forEach((m) => m.dispose());
       }
     });
+    entorno?.dispose(); // textura PMREM del entorno IBL
     texturas.forEach((t) => t.dispose()); // compartidas: liberar una vez, al final
     renderer.dispose();
     renderer.domElement.remove();

@@ -182,18 +182,199 @@ def objeto(nombre, bm, materiales):
     return pieza
 
 
+def acabar(pieza, ancho=0.008, limite=40.0, suave=35.0):
+    """Acabado anti-juguete: chaflán pequeño en aristas + sombreado suave por
+    ángulo. Un ortoedro con aristas a 90° exactos y cilindros facetados lee
+    como plástico de juguete; el chaflán (donde quepa — `clamp_overlap` protege
+    pernos y láminas finas) da la línea de luz de las aristas metálicas, y la
+    sombra suave redondea los cilindros sin tocar las caras planas (el límite
+    de ángulo deja las esquinas de 90° nítidas). Se APLICA al mallado antes de
+    exportar: el .glb va sin modificadores, y el glTF exportador escribe los
+    normales partida (custom split normals) que Three.js lee directamente.
+    """
+    vista = bpy.context.view_layer
+    for o in vista.objects:
+        o.select_set(o == pieza)
+    vista.objects.active = pieza
+    bisel = pieza.modifiers.new("acabado", "BEVEL")
+    bisel.width = ancho
+    bisel.segments = 1  # chaflán vivo (1 sección): la mitad de vértices que la
+    # opción redondeada — con textura óxida encima la diferencia es invisible.
+    bisel.limit_method = "ANGLE"
+    bisel.angle_limit = math.radians(limite)
+    bisel.use_clamp_overlap = True
+    bisel.harden_normals = False
+    bpy.ops.object.modifier_apply(modifier=bisel.name)
+    bpy.ops.object.shade_auto_smooth(angle=math.radians(suave))
+
+
+def hornear_ao(pieza, muestras=48):
+    """Hornea oclusión ambiental (Cycles) en un color de vértices `AO`.
+
+    El ojo humano detecta la suciedad en las grietas: sin AO todo parece
+    limpio aunque el albedo tenga óxido. Se exporta como COLOR_0 (glTF) y el
+    visor lo multiplica sobre la base — válido también para los materiales
+    que el visor sustituye por textura (con `vertexColors` activo).
+    """
+    escena = bpy.context.scene
+    escena.render.engine = "CYCLES"
+    escena.cycles.samples = muestras
+    escena.cycles.device = "CPU"
+    vista = bpy.context.view_layer
+    for o in vista.objects:
+        o.select_set(o == pieza)
+    vista.objects.active = pieza
+    malla = pieza.data
+    attr = malla.color_attributes.new(name="AO", type="FLOAT_COLOR", domain="POINT")
+    malla.color_attributes.active_color = attr
+    escena.render.bake.target = "VERTEX_COLORS"
+    bpy.ops.object.bake(type="AO", target="VERTEX_COLORS", use_clear=True)
+    print(f"OK: AO horneado en {pieza.name} ({len(malla.vertices)} vértices)")
+
+
+def tubo_curvo(bm, puntos, radio, indice_material=0, segmentos=10, por_tramo=8):
+    """Tubo siguiendo una Catmull-Rom por `puntos` (mangueras, cables).
+
+    Sin esto, toda manguera era un cilindro recto: la catenaria y los codos
+    suaves son de las señales de realismo más baratas que existen. UVs
+    métricas (ángulo·radio, longitud de arco) como el resto de la librería.
+    """
+    pts = [mathutils.Vector(p) for p in puntos]
+    if len(pts) < 2:
+        fallo("tubo_curvo: se necesitan al menos 2 puntos")
+    # Muestreo Catmull-Rom con extremos duplicados (curva pasa por los puntos).
+    muestras = []
+    for i in range(len(pts) - 1):
+        p0 = pts[i - 1] if i > 0 else pts[i]
+        p1, p2 = pts[i], pts[i + 1]
+        p3 = pts[i + 2] if i + 2 < len(pts) else pts[i + 1]
+        for k in range(por_tramo):
+            t = k / por_tramo
+            t2, t3 = t * t, t * t * t
+            p = 0.5 * (
+                2 * p1
+                + (-p0 + p2) * t
+                + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+                + (-p0 + 3 * p1 - 3 * p2 + p3) * t3
+            )
+            muestras.append(p)
+    muestras.append(pts[-1])
+
+    capa_uv = bm.loops.layers.uv.verify()
+    anillos = []
+    arco = 0.0
+    for idx, p in enumerate(muestras):
+        anterior = muestras[max(0, idx - 1)]
+        siguiente = muestras[min(len(muestras) - 1, idx + 1)]
+        tangente = (siguiente - anterior)
+        if tangente.length < 1e-8:
+            tangente = mathutils.Vector((0, 0, 1))
+        tangente.normalize()
+        # Base perpendicular estable (evita giros bruscos en curvas planas).
+        ref = mathutils.Vector((0, 0, 1)) if abs(tangente.z) < 0.9 else mathutils.Vector((0, 1, 0))
+        u = tangente.cross(ref).normalized()
+        v = tangente.cross(u).normalized()
+        if idx > 0:
+            arco += (p - muestras[idx - 1]).length
+        anillo = []
+        for s in range(segmentos):
+            a = math.tau * s / segmentos
+            pos = p + u * (radio * math.cos(a)) + v * (radio * math.sin(a))
+            anillo.append(bm.verts.new(pos))
+        anillos.append((anillo, arco))
+
+    for i in range(len(anillos) - 1):
+        (a0, arco0), (a1, arco1) = anillos[i], anillos[i + 1]
+        for s in range(segmentos):
+            s1 = (s + 1) % segmentos
+            cara = bm.faces.new((a0[s], a0[s1], a1[s1], a1[s]))
+            cara.material_index = indice_material
+            uv = [
+                (a * radio, arco0) for a in (math.tau * s / segmentos, math.tau * s1 / segmentos)
+            ]
+            for bucle, coord in zip(cara.loops, (uv[0], uv[1], (uv[1][0], arco1), (uv[0][0], arco1))):
+                bucle[capa_uv].uv = coord
+    # Tapas (quedan ocultas dentro de racores, pero cierran el volumen).
+    for anillo, _ in (anillos[0], anillos[-1]):
+        cara = bm.faces.new(anillo)
+        cara.material_index = indice_material
+        for bucle in cara.loops:
+            bucle[capa_uv].uv = (bucle.vert.co.x, bucle.vert.co.y)
+
+
+def material_decal(nombre, ruta_png):
+    """Material de calco: atlas PNG empaquetado en el .blend (el .glb lo embebe).
+
+    Los calcos (avisos, números de serie, tensión) son texto impreso: se
+    aplican como mapa de color sin PBR propio — su superficie es pintura.
+    """
+    img = bpy.data.images.load(os.path.abspath(ruta_png))
+    img.pack()
+    material = bpy.data.materials.new(nombre)
+    nt = material.node_tree
+    bsdf = nt.nodes["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.8
+    bsdf.inputs["Metallic"].default_value = 0.0
+    nodo = nt.nodes.new("ShaderNodeTexImage")
+    nodo.image = img
+    nt.links.new(nodo.outputs["Color"], bsdf.inputs["Base Color"])
+    return material
+
+
+def placa_calco(bm, pmin, pmax, celda, indice_material=0, celdas=(2, 2)):
+    """Placa fina con las UVs apuntando a una celda del atlas de calcos.
+
+    `celda` = (columna, fila) desde la esquina inferior izquierda del atlas.
+    Cada cara se mapea a la celda COMPLETA (u/v 0–1 de la celda según la
+    posición del vértice en la cara) — mapear al centro daría un color plano.
+    Los cantos milimétricos quedan estirados, invisibles a escala de sala.
+    """
+    pmin, pmax = mathutils.Vector(pmin), mathutils.Vector(pmax)
+    tam = pmax - pmin
+    u0 = celda[0] / celdas[0]
+    v0 = celda[1] / celdas[1]
+    du, dv = 1 / celdas[0], 1 / celdas[1]
+    creada = bmesh.ops.create_cube(
+        bm, size=1.0,
+        matrix=mathutils.Matrix.LocRotScale((pmin + pmax) / 2, None, tam),
+        calc_uvs=True,
+    )
+    bm.normal_update()  # normales listas para decidir la proyección por cara
+    capa_uv = bm.loops.layers.uv.verify()
+    for vertice in creada["verts"]:
+        for cara in vertice.link_faces:
+            cara.material_index = indice_material
+            normal = cara.normal
+            for bucle in cara.loops:
+                co = bucle.vert.co
+                if abs(normal.y) >= abs(normal.x) and abs(normal.y) >= abs(normal.z):
+                    u, v = (co.x - pmin.x) / max(tam.x, 1e-6), (co.z - pmin.z) / max(tam.z, 1e-6)
+                elif abs(normal.z) >= abs(normal.x):
+                    u, v = (co.x - pmin.x) / max(tam.x, 1e-6), (co.y - pmin.y) / max(tam.y, 1e-6)
+                else:
+                    u, v = (co.z - pmin.z) / max(tam.z, 1e-6), (co.y - pmin.y) / max(tam.y, 1e-6)
+                bucle[capa_uv].uv = (u0 + u * du, v0 + v * dv)
+
+
 def guardar_blend(ruta):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(ruta))
     print(f"OK: .blend guardado en {ruta}")
 
 
 def exportar(ruta_glb):
-    """Exporta la escena actual a `.glb` en Y-Up (vía canónica, ADR-0003)."""
-    bpy.ops.export_scene.gltf(
+    """Exporta la escena actual a `.glb` en Y-Up (vía canónica, ADR-0003).
+
+    Incluye `COLOR_0` (AO horneado) cuando la malla tiene el atributo activo.
+    """
+    argumentos = dict(
         filepath=os.path.abspath(ruta_glb),
         export_format="GLB",
-        export_yup=True,  # explícito: el .glb se entrega en Y-Up (ADR-0003)
+        export_yup=True,
     )
+    try:
+        bpy.ops.export_scene.gltf(**argumentos, export_vertex_color="ACTIVE")
+    except TypeError:
+        bpy.ops.export_scene.gltf(**argumentos)
     print(f"OK: .glb exportado en {ruta_glb}")
 
 
