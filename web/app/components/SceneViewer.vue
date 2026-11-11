@@ -91,6 +91,11 @@ const construyendo = ref(false);
 // Se lee al PULSAR 🎬 (cambiarlo durante una construcción en curso afecta a
 // la siguiente, no a la actual — para grabar el vídeo: ajusta, luego pulsa).
 const velocidad = ref(1);
+// Factor visual de deterioro del complejo (0 = recién pintado, 1 = ruina):
+// 60% deterioro + 40% edad/100 (docs/API.md: "deterioro objetivo" y "años de
+// la instalación"). Se recalcula al cargar cada plano y tiñe/mezcla las
+// máquinas; con la simulación de humedad crecerá en el futuro.
+let factorDeterioro = 0.65;
 let llamarConstruir: (() => void) | null = null;
 const construirUI = () => {
   llamarConstruir?.();
@@ -276,17 +281,60 @@ onMounted(async () => {
       textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
     }
     pintura.colorSpace = THREE.SRGBColorSpace;
-    materialesPorNombre.set(
-      "painted-steel",
-      () =>
-        new THREE.MeshStandardMaterial({
-          map: pintura,
-          metalness: 0.05,
-          normalMap: pinturaNormal,
-          roughness: 1.0,
-          roughnessMap: pinturaRugosidad,
-        }),
-    );
+
+    // Variante LIMPIA de la chapa pintada (`painted-clean`, CC0 ambientCG
+    // Metal016): pintura entera con arañazos. La fábrica mezcla ambas en el
+    // fragment shader con `factorDeterioro`: a 0 se ve recién pintada; a 1,
+    // con desconchones y óxido. Mezcla suave, sin saltos al regenerar.
+    const [pinturaLimpia, , pinturaLimpiaRugosidad] = await Promise.all([
+      cargadorTexturas.loadAsync("/textures/painted-clean/albedo.jpg"),
+      cargadorTexturas.loadAsync("/textures/painted-clean/normal.jpg"),
+      cargadorTexturas.loadAsync("/textures/painted-clean/roughness.jpg"),
+    ]);
+    texturas.push(pinturaLimpia, pinturaLimpiaRugosidad);
+    for (const textura of [pinturaLimpia, pinturaLimpiaRugosidad]) {
+      textura.wrapS = THREE.RepeatWrapping;
+      textura.wrapT = THREE.RepeatWrapping;
+      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    pinturaLimpia.colorSpace = THREE.SRGBColorSpace;
+    materialesPorNombre.set("painted-steel", () => {
+      const material = new THREE.MeshStandardMaterial({
+        map: pintura,
+        metalness: 0.05,
+        normalMap: pinturaNormal,
+        roughness: 1.0,
+        roughnessMap: pinturaRugosidad,
+      });
+      const factor = factorDeterioro; // fijado al crear el material (por plano)
+      material.onBeforeCompile = (shader) => {
+        shader.uniforms.texturaLimpia = { value: pinturaLimpia };
+        shader.uniforms.rugosidadLimpia = { value: pinturaLimpiaRugosidad };
+        shader.uniforms.factorDeterioro = { value: factor };
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <map_pars_fragment>",
+            "#include <map_pars_fragment>\nuniform sampler2D texturaLimpia;\nuniform sampler2D rugosidadLimpia;\nuniform float factorDeterioro;",
+          )
+          .replace(
+            "#include <map_fragment>",
+            `vec4 texDesgastada = texture2D(map, vMapUv);
+             vec4 texLimpia = texture2D(texturaLimpia, vMapUv);
+             diffuseColor *= mix(texLimpia, texDesgastada, factorDeterioro);`,
+          )
+          .replace(
+            "#include <roughnessmap_fragment>",
+            `float roughnessFactor = roughness;
+             #ifdef USE_ROUGHNESSMAP
+               vec4 texelRugosidad = texture2D(roughnessMap, vRoughnessMapUv);
+               vec4 texelRugosidadLimpia = texture2D(rugosidadLimpia, vRoughnessMapUv);
+               roughnessFactor *= mix(texelRugosidadLimpia.g, texelRugosidad.g, factorDeterioro);
+             #endif`,
+          );
+      };
+      material.customProgramCacheKey = () => "painted-steel-deterioro";
+      return material;
+    });
   } catch (error) {
     globalThis.dispatchEvent(
       new CustomEvent("umbra:materiales-precarios", {
@@ -422,9 +470,13 @@ onMounted(async () => {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const plano = (await resp.json()) as {
         colocaciones: ColocacionPlano[];
+        config?: { deterioro?: number; edad?: number };
         entidades?: EntidadPlano[];
         habitaciones?: HabitacionPlano[];
       };
+      const deterioroPlano = plano.config?.deterioro ?? 0.65;
+      const edadPlano = plano.config?.edad ?? 0;
+      factorDeterioro = Math.min(1, Math.max(0, 0.6 * deterioroPlano + 0.4 * (edadPlano / 100)));
       if (cancelled || mia !== generacion) return;
 
       const grupo = new THREE.Group();
