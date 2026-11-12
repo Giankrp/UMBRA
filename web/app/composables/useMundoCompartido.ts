@@ -12,6 +12,10 @@ const acontecimientos = ref<AcontecimientoVista[]>([]);
 // Corriente: la red global del complejo la DECIDE el motor (la vista la
 // trae); aquí solo se refleja.
 const corriente = ref(false);
+// Pausa del RELOJ de simulación (estado de UI): congela el sondeo; las
+// acciones del usuario siguen permitidas y refrescan el estado. Reanudar
+// devuelve el ritmo normal (10 s simulados / 2 s reales).
+const pausado = ref(false);
 const tiempoSimulado = ref(0);
 const errorMundo = ref<string | null>(null);
 // mapeo id → true mientras hay una acción en vuelo (estado de carga de la UI).
@@ -43,12 +47,16 @@ const refrescar = async (): Promise<void> => {
 // 10 s simulados cada 2 s reales es ritmo de demo — el backend no depende de
 // este intervalo (otro cliente, o ninguno, cambiaría solo la velocidad
 // percibida, nunca las reglas).
-const sondear = async (): Promise<void> => {
+// Un paso = un tick del motor de 10 s simulados (mismo tamaño que el sondeo:
+// la UI no inventa reglas, solo elige CUÁNDO avanzar — docs/FRONTEND.md).
+const PASO_SEGUNDOS = 10;
+
+const avanzar = async (): Promise<void> => {
   if (enVuelo) return; // un mundo lento no se apila sobre sí mismo
   enVuelo = true;
   try {
     await fetch("/api/world/tick", {
-      body: JSON.stringify({ segundos: 10 }),
+      body: JSON.stringify({ segundos: PASO_SEGUNDOS }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
     });
@@ -63,8 +71,12 @@ const sondear = async (): Promise<void> => {
 const iniciarSondeo = (): void => {
   if (cronometro !== null) return;
   cronometro = globalThis.setInterval(() => {
-    if (activo) void sondear();
+    if (activo && !pausado.value) void avanzar();
   }, 2000);
+};
+
+const alternarPausa = (): void => {
+  pausado.value = !pausado.value;
 };
 
 export const useMundoCompartido = () => ({
@@ -104,6 +116,8 @@ export const useMundoCompartido = () => ({
     }
     iniciarSondeo();
   },
+  alternarPausa,
+  avanzarPaso: avanzar,
   corriente,
   // El visor desmontado (navegación futura) no debe seguir moviendo el reloj.
   detener: () => {
@@ -118,6 +132,7 @@ export const useMundoCompartido = () => ({
   // regla de dónde sube el agua la manda el motor, no esto).
   fugas: computed(() => maquinas.value.filter((m) => m.tipo === "fuga")),
   maquinas,
+  pausado,
   salas,
   tiempoSimulado,
 });

@@ -10,10 +10,13 @@ const {
   acontecimientos,
   accion,
   accionando,
+  alternarPausa,
+  avanzarPaso,
   corriente,
   errorMundo,
   fugas,
   maquinas,
+  pausado,
   salas,
   tiempoSimulado,
 } = useMundoCompartido();
@@ -67,6 +70,26 @@ const claseEvento = (codigo: string): string => {
         {{ abierto ? "—" : "+" }}
       </button>
     </header>
+    <div v-show="abierto" class="sys-controles">
+      <button
+        type="button"
+        :title="pausado ? 'reanudar simulación' : 'pausar simulación'"
+        @click="alternarPausa"
+      >
+        {{ pausado ? "▶ reanudar" : "⏸ pausar" }}
+      </button>
+      <button
+        type="button"
+        title="avanzar 10 s simulados (solo en pausa)"
+        :disabled="!pausado"
+        @click="avanzarPaso"
+      >
+        ⏭ paso
+      </button>
+      <span class="sys-modo" :data-pausa="pausado">
+        {{ pausado ? "reloj en pausa" : "reloj en marcha" }}
+      </span>
+    </div>
     <div v-show="abierto" class="sys-body">
       <p v-if="errorMundo" class="sys-error">{{ errorMundo }}</p>
       <section>
@@ -137,7 +160,7 @@ const claseEvento = (codigo: string): string => {
   top: 0.6rem;
   right: 0.6rem;
   z-index: 5;
-  width: 17rem;
+  width: 19.5rem;
   background: rgba(5, 9, 9, 0.78);
   border: 1px solid #232a33;
   border-radius: 0.5rem;
@@ -149,8 +172,12 @@ const claseEvento = (codigo: string): string => {
 .sys-head {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.4rem;
   padding: 0.35rem 0.6rem;
+}
+.sys-head > * {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .sys-title {
   letter-spacing: 0.08em;
@@ -159,6 +186,11 @@ const claseEvento = (codigo: string): string => {
 .sys-reloj {
   margin-left: auto;
   color: #7d8794;
+}
+.sys-pausa {
+  color: #c7a346;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
 }
 .sys-red {
   font-family: ui-monospace, monospace;
@@ -178,6 +210,33 @@ const claseEvento = (codigo: string): string => {
   color: #d8dee7;
   cursor: pointer;
   font: inherit;
+}
+.sys-controles {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0 0.6rem 0.5rem;
+}
+.sys-controles button {
+  padding: 0.15rem 0.5rem;
+  background: #1b2430;
+  border: 1px solid #2c3540;
+  border-radius: 0.35rem;
+  color: #d8dee7;
+  font: inherit;
+  cursor: pointer;
+}
+.sys-controles button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.sys-modo {
+  margin-left: auto;
+  color: #7d8794;
+  font-size: 0.72rem;
+}
+.sys-modo[data-pausa="true"] {
+  color: #c7a346;
 }
 .sys-body {
   display: grid;
