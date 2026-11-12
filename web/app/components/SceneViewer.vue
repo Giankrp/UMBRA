@@ -99,6 +99,19 @@ const velocidad = ref(1);
 // la instalación"). Se recalcula al cargar cada plano y tiñe/mezcla las
 // máquinas; con la simulación de humedad crecerá en el futuro.
 let factorDeterioro = 0.65;
+
+// Capa de cámaras (FRONTEND.md): presets de UI sobre LA MISMA escena. Los
+// valores son estado de UI; los objetivos se derivan del plano en el visor.
+interface Vista {
+  etiqueta: string;
+  valor: string;
+}
+const vistas = ref<Vista[]>([]);
+const vistaActiva = ref("orbita");
+let llamarVista: ((valor: string) => void) | null = null;
+const cambiarVista = () => {
+  llamarVista?.(vistaActiva.value);
+};
 let llamarConstruir: (() => void) | null = null;
 const construirUI = () => {
   llamarConstruir?.();
@@ -176,6 +189,81 @@ onMounted(async () => {
   controls.target.set(0, 1.4, 0);
   controls.enableDamping = true;
   controls.update();
+
+  // Cámara ortográfica cenital (`planta`): misma escena, otro encuadre. Se
+  // alterna el par cámara+controles activo; la geometría no se recompone
+  // (FRONTEND.md: "el preset es estado de UI, nunca del mundo").
+  const camaraPlanta = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  camaraPlanta.up.set(0, 0, -1); // norte del plano = arriba en pantalla
+  const controlesPlanta = new OrbitControls(camaraPlanta, renderer.domElement);
+  controlesPlanta.enableDamping = true;
+  controlesPlanta.enableRotate = false; // cenital puro: solo pan y zoom
+  controlesPlanta.enabled = false;
+  let camaraActiva: Tres.Camera = camera;
+  let controlesActivos: InstanceType<typeof OrbitControls> = controls;
+  let plantaMediaAncho: number | null = null;
+
+  // Datos del plano para derivar los objetivos de los presets (sin
+  // coordenadas hardcodeadas): se recargan con cada plano y se vacían al
+  // empezar una generación.
+  const salasVista = new Map<string, { centroX: number; centroZ: number; radio: number }>();
+  const entidadesVista = new Map<string, { x: number; y: number; z: number }>();
+  let limitesPlano: { centroX: number; centroZ: number; radio: number } | null = null;
+
+  const colocarPerspectiva = (objetivo: Tres.Vector3, distancia: number) => {
+    const direccion = new THREE.Vector3(0.62, 0.5, 0.62).normalize();
+    camera.position.copy(objetivo).addScaledVector(direccion, distancia);
+    controls.target.copy(objetivo);
+    controls.update();
+  };
+
+  const aplicarVista = (valor: string) => {
+    if (valor === "planta" && limitesPlano) {
+      const { centroX, centroZ, radio } = limitesPlano;
+      camaraPlanta.position.set(centroX, 50, centroZ);
+      controlesPlanta.target.set(centroX, 0, centroZ);
+      plantaMediaAncho = radio * 1.15;
+      const w = Math.max(el.clientWidth, 1);
+      const h = Math.max(el.clientHeight, 1);
+      const aspecto = w / h;
+      camaraPlanta.left = -plantaMediaAncho;
+      camaraPlanta.right = plantaMediaAncho;
+      camaraPlanta.top = plantaMediaAncho / aspecto;
+      camaraPlanta.bottom = -plantaMediaAncho / aspecto;
+      camaraPlanta.updateProjectionMatrix();
+      controlesPlanta.enabled = true;
+      controls.enabled = false;
+      controlesPlanta.update();
+      camaraActiva = camaraPlanta;
+      controlesActivos = controlesPlanta;
+      return;
+    }
+    controlesPlanta.enabled = false;
+    controls.enabled = true;
+    camaraActiva = camera;
+    controlesActivos = controls;
+    plantaMediaAncho = null;
+    if (valor.startsWith("sala:")) {
+      const sala = salasVista.get(valor.slice(5));
+      if (sala) {
+        colocarPerspectiva(
+          new THREE.Vector3(sala.centroX, 1.2, sala.centroZ),
+          sala.radio * 1.6 + 2.2,
+        );
+        return;
+      }
+    }
+    if (valor.startsWith("entidad:")) {
+      const entidad = entidadesVista.get(valor.slice(8));
+      if (entidad) {
+        colocarPerspectiva(new THREE.Vector3(entidad.x, entidad.y + 0.6, entidad.z), 2.6);
+        return;
+      }
+    }
+    camera.position.set(6.5, 4.2, 8.2);
+    controls.target.set(0, 1.4, 0);
+    controls.update();
+  };
 
   scene.add(new THREE.HemisphereLight(0xa8b6c8, 0x1c2129, 2.2));
   const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
@@ -496,6 +584,60 @@ onMounted(async () => {
       factorDeterioro = Math.min(1, Math.max(0, 0.6 * deterioroPlano + 0.4 * (edadPlano / 100)));
       if (cancelled || mia !== generacion) return;
 
+      // Objetivos de cámara derivados del plano (nada hardcodeado).
+      salasVista.clear();
+      entidadesVista.clear();
+      const listaVistas: Vista[] = [
+        { etiqueta: "vista: órbita", valor: "orbita" },
+        { etiqueta: "vista: planta", valor: "planta" },
+      ];
+      let minX = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let minZ = Number.POSITIVE_INFINITY;
+      let maxZ = Number.NEGATIVE_INFINITY;
+      for (const hab of plano.habitaciones ?? []) {
+        const [x0, z0, w, d] = hab.bbox;
+        salasVista.set(hab.id, {
+          centroX: x0 + w / 2,
+          centroZ: z0 + d / 2,
+          radio: Math.max(w, d) / 2,
+        });
+        listaVistas.push({ etiqueta: `sala ${hab.id}`, valor: `sala:${hab.id}` });
+        minX = Math.min(minX, x0);
+        maxX = Math.max(maxX, x0 + w);
+        minZ = Math.min(minZ, z0);
+        maxZ = Math.max(maxZ, z0 + d);
+      }
+      for (const ent of plano.entidades ?? []) {
+        entidadesVista.set(ent.id, { x: ent.posicion[0], y: ent.posicion[1], z: ent.posicion[2] });
+        listaVistas.push({
+          etiqueta: `entidad ${ent.id} · ${ent.tipo}`,
+          valor: `entidad:${ent.id}`,
+        });
+      }
+      limitesPlano = Number.isFinite(minX)
+        ? {
+            centroX: (minX + maxX) / 2,
+            centroZ: (minZ + maxZ) / 2,
+            radio: Math.max(maxX - minX, maxZ - minZ) / 2 + 1.5,
+          }
+        : null;
+      vistas.value = listaVistas;
+      // Regenerar NO recoloca la cámara: en órbita te quedas exactamente
+      // donde estabas; si estabas en un preset, se re-aplica sobre el plano
+      // nuevo (ids de sala estables; una entidad desaparecida deja la cámara
+      // quieta en vez de saltar al encuadre por defecto).
+      if (vistaActiva.value === "planta") {
+        aplicarVista("planta");
+      } else if (vistaActiva.value.startsWith("sala:")) {
+        aplicarVista(vistaActiva.value);
+      } else if (
+        vistaActiva.value.startsWith("entidad:") &&
+        entidadesVista.has(vistaActiva.value.slice(8))
+      ) {
+        aplicarVista(vistaActiva.value);
+      }
+
       const grupo = new THREE.Group();
       await Promise.allSettled(
         plano.colocaciones.map(async (col) => {
@@ -646,6 +788,7 @@ onMounted(async () => {
     void cargarPlano();
   };
   llamarConstruir = construir;
+  llamarVista = aplicarVista;
 
   // El estado del mundo se REFLEJA: nivel de agua por sala y emisión de los
   // pilotos según lo que dijo el último GET (el lazo de sondeo es del
@@ -682,14 +825,22 @@ onMounted(async () => {
     const h = Math.max(el.clientHeight, 1);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    if (plantaMediaAncho !== null) {
+      const aspecto = w / h;
+      camaraPlanta.left = -plantaMediaAncho;
+      camaraPlanta.right = plantaMediaAncho;
+      camaraPlanta.top = plantaMediaAncho / aspecto;
+      camaraPlanta.bottom = -plantaMediaAncho / aspecto;
+      camaraPlanta.updateProjectionMatrix();
+    }
     renderer.setSize(w, h);
   };
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(el);
 
   renderer.setAnimationLoop(() => {
-    controls.update();
-    renderer.render(scene, camera);
+    controlesActivos.update();
+    renderer.render(scene, camaraActiva);
   });
 
   teardown = () => {
@@ -700,6 +851,7 @@ onMounted(async () => {
     cronos = [];
     renderer.setAnimationLoop(null);
     controls.dispose();
+    controlesPlanta.dispose();
     resizeObserver.disconnect();
     scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.GridHelper) {
@@ -749,6 +901,16 @@ onBeforeUnmount(() => {
         <option :value="1">normal</option>
         <option :value="2">rápido</option>
         <option :value="4">vf. rápido</option>
+      </select>
+      <label for="vista">vista</label>
+      <select
+        id="vista"
+        v-model="vistaActiva"
+        class="scene-vista"
+        :disabled="estadoPlano !== 'listo'"
+        @change="cambiarVista"
+      >
+        <option v-for="v in vistas" :key="v.valor" :value="v.valor">{{ v.etiqueta }}</option>
       </select>
       <button type="button" :disabled="estadoPlano === 'cargando'" @click="regenerar">
         regenerar
@@ -808,6 +970,9 @@ onBeforeUnmount(() => {
 }
 .scene-controls select {
   width: 6.5rem;
+}
+.scene-controls .scene-vista {
+  width: 10.5rem;
 }
 .scene-controls button {
   padding: 0.2rem 0.6rem;
