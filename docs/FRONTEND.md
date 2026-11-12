@@ -11,9 +11,9 @@ Herramienta de exploración técnica de instalaciones abandonadas: fondo oscuro,
 ## Pantalla principal
 
 - **Visor central** — el escenario 3D ocupa la mayor parte de la pantalla.
-- **Panel de configuración** — semilla, nº de habitaciones, tipo de instalación, deterioro, humedad inicial (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). *(v0 en la barra del visor: semilla 🎲, salas, deterioro.)*
+- **Panel de configuración** — semilla, nº de habitaciones, tipo de instalación, deterioro, humedad inicial (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). *(v0 en la barra del visor: semilla 🎲, salas, deterioro y edad.)*
 - **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua por sala con barra, máquinas accionables con su estado real y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda, `rota` aparece sin botón), y **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba.
-- **Controles de simulación** — iniciar/pausar, avanzar un paso, reiniciar, regenerar. *(v0: el reloj avanza solo por el sondeo del composable — pausa/paso manual cuando la UI lo pida.)*
+- **Controles de simulación** — **v0 implementado**: pausar/reanudar el reloj (congela el sondeo; las acciones siguen disponibles) y **avanzar un paso** de 10 s simulados (solo en pausa), más regenerar. Reiniciar el mundo sin regenerar queda para Fase 6.
 - **Historial** — acontecimientos recientes con su tiempo simulado (catálogo: [SIMULATION.md](./SIMULATION.md); transporte: [API.md](./API.md)). **v0 implementado** dentro del panel de sistemas.
 
 Un solo lazo de sondeo alimenta visor y panel (`composables/useMundoCompartido.ts`): POST tick + GET world cada 2 s reales, compartido, sin duplicar llamadas. Tras una acción la UI re-lee el mundo de inmediato (sin esperar al sondeo). Errores del motor: se muestran en el panel con el mensaje canónico de `docs/API.md`, nunca estados inventados.
@@ -36,7 +36,7 @@ Ciclo de vida con Nuxt (SSR):
 
 Cámara: perspectiva con `OrbitControls` (MVP actual: órbita libre con amortiguación, zoom y pan). La navegación en primera persona es funcionalidad futura ([ROADMAP.md](./ROADMAP.md), opcional).
 
-### Capa de cámaras (previsto — decisión de momento, no de si)
+### Capa de cámaras (v0 implementada — Fase 5 cerrada)
 
 La inspección y el vídeo de demo necesitarán varios puntos de vista; se concibe como **una capa de presets sobre la misma escena**, no como renderizadores separados:
 
@@ -48,7 +48,7 @@ La inspección y el vídeo de demo necesitarán varios puntos de vista; se conci
 | `entidad <id>` | target en la posición de la máquina | foco en generador/bomba/estado |
 | `primera persona` | pointer-lock + colisión con muros | opcional post-MVP — solo con necesidad demostrada |
 
-Reglas de diseño: el preset es **estado de UI, nunca del mundo** (el motor no sabe qué cámara mira el usuario); los targets se derivan de datos del plano (bboxes/entidades), sin coordenadas hardcodeadas; cambiar de preset no recompone la escena (misma `Scene`, misma geometría — solo `camera`/`controls`). Implementación prevista: botón/atajo por preset en la barra del visor en cuanto haya UI real de selección (con la Fase 5, donde el estado pide inspección por sala).
+Reglas de diseño (implementadas): el preset es **estado de UI, nunca del mundo**; los objetivos se derivan del plano (bboxes/entidades), sin coordenadas hardcodeadas; cambiar de preset **no recompone la escena** (misma `Scene`, misma geometría — solo `camera`/`controls`). En la barra del visor hay un selector **vista** con `órbita`, `planta`, una entrada por sala y una por entidad; `planta` usa una cámara ortográfica cenital con pan/zoom (sin rotación). Al **regenerar** se conserva la vista: en órbita no se mueve la cámara; `planta` y `sala <id>` se re-aplican sobre el plano nuevo; una `entidad <id>` desaparecida deja la cámara quieta.
 
 ## Carga de modelos y sincronización entidad ↔ visual
 
