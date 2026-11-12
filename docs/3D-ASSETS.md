@@ -22,12 +22,14 @@ Assets **modulares y reutilizables** (no habitaciones completas únicas), materi
 2. Pared — ✅ construida y verificada
 3. Pared con puerta — ✅ construida y verificada
 4. Esquina — ✅ construida y verificada (`corner-outer`)
-5. Generador — ✅ construido y verificado (2,0 × 1,6 × 1,2 m, pivote en base, UVs)
-6. Bomba — ✅ construida y verificada (0,8 × 0,6 × 1,0 m, cuerpo cilíndrico)
-7. Tubería
-8. Luz
+5. Generador — ✅ construido y verificado (2,0 × 1,6 × 1,2 m, pivote en base, UVs; culata redonda, mangueras curvas, escape oxidado, calco de serie)
+6. Bomba — ✅ construida y verificada (0,8 × 0,6 × 1,0 m, cuerpo cilíndrico; aletas, guarda, manómetro, cable curvo, calco de tensión)
+7. Tubería — ✅ construida y verificada: `tuberia-recta` (2,0 m en X, Ø 0,12 m, bridas empernadas en x = ±1,0 y abrazaderas) y `tuberia-codo` (codo 90° en planta, ramas 0,3 m, uniones en x = −0,3 / y = −0,3); cordones de soldadura en las uniones
+8. Luz — ✅ construida y verificada: luminaria 1,2 × 0,18 × 0,39 m, carcasa de aluminio, difusor `pilot-white` emisivo, 2 vástagos con platones a z = 0,35 (pivote de módulo en el difusor)
 9. Material de hormigón — ✅ set CC0 por nombre de material ([ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md))
-10. Material oxidado — ✅ set CC0 por nombre (`steel-rough`, Poly Haven `rusty_metal` 1K, aplicado a carcasa de maquinaria)
+10. Materiales metálicos y pintados — ✅ sets CC0 por nombre: `metal-plate` (acero estructural), `painted-steel` / `painted-clean` (chapa pintada desgastada/entera, mezcladas por deterioro) y `steel-rough` (óxido como acento: escape y fuga)
+
+Además de las cuatro máquinas, el catálogo incluye la entidad **`fuga`** (0,5 × 0,5 × 1,1 m): tramo de tubería reventado con bandeja de goteo, brida, abrazaderas y chapa desgarrada — es la que riega las salas en la simulación.
 
 Las manchas, escombros y variantes avanzadas de deterioro se añaden después (catálogo completo: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
 
@@ -36,6 +38,8 @@ Las manchas, escombros y variantes avanzadas de deterioro se añaden después (c
 1. Modelar en Blender → 2. exportar a `.glb` → 3. importar en el visor → 4. verificar escala, orientación y materiales → 5. integrar en el catálogo de módulos → 6. probar su colocación automática → 7. revisar el rendimiento.
 
 Generación y verificación headless (vía canónica, [ADR-0003](./decisions/0003-asset-conventions.md) y [ADR-0004](./decisions/0004-script-generated-assets.md)): cada `assets/blender/gen_*.py` construye el `.blend`, exporta el `.glb` y verifica los invariantes (escala 1, bbox, pivote, nombres); `just assets-build [nombre]` automatiza el flujo completo. Para `.blend` editados a mano en la GUI: `assets/blender/export_glb.py`.
+
+Acabados comunes (en `asset_lib`): `acabar()` aplica chaflán de aristas + sombreado suave por ángulo (el "anti-juguete"); `hornear_ao()` hornea oclusión ambiental en `COLOR_0`; `tubo_curvo()` genera mangueras/cables con catenaria (Catmull-Rom); `placa_calco()` monta calcos desde el atlas embebido (`decal-label`). Las verificaciones siguen siendo las mismas (bbox/UVs/materiales) — el acabado no altera la envolvente del contrato.
 
 **Regla dura:** un modelo no se considera integrado hasta que se haya probado dentro de la aplicación real ([AGENTS.md](../AGENTS.md) §10).
 

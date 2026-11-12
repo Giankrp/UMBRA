@@ -75,6 +75,8 @@ El **identificador lógico es estable** aunque cambie el modelo que lo represent
 
 Añadido en v0.1: `corriente` (la vista la manda el motor) atenúa los pilotos de las máquinas `encendida` sin red (0,8) — se ve la intención sin poder — y el panel muestra el chip de red y la lista de **fugas activas** con su sala.
 
+**Deterioro visual (v0.2 de la capa visual)**: la chapa pintada de las máquinas mezcla en shader `painted-clean` ↔ `painted-steel` con `factor = 0.6·deterioro + 0.4·(edad/100)` leído del **config del plano** (no del estado simulado). Regenerar con otro deterioro recompone los materiales con el nuevo factor; los acentos oxidados (escape, fuga) no dependen de él. El agua todavía no altera el factor: eso llegará con la regla de humedad de la simulación (Fase 6).
+
 ## Rendimiento visual
 
 - Evitar geometría innecesariamente duplicada y compartir materiales.

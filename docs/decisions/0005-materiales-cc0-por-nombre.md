@@ -38,6 +38,35 @@ Los sets viven en `web/public/textures/<nombre-material>/{albedo,normal,roughnes
 (1K JPEG de momento). La escala es la métrica de [ADR-0003](./0003-asset-conventions.md):
 1 UV = 1 m → la textura tesela cada metro.
 
+### Actualización 2026-11 — catálogo ampliado y deterioro visual
+
+El catálogo creció sin cambiar el patrón (todo CC0, por nombre):
+
+| Set | Origen | Uso |
+|---|---|---|
+| `concrete-rough` | Poly Haven (existente) | suelos, muros, plintos |
+| `steel-rough` | Poly Haven `rusty_metal` | **solo acentos oxidados**: escape, fuga reventada |
+| `metal-plate` | ambientCG Metal009 | acero estructural: carcasas, bridas, bastidores, depósitos |
+| `painted-steel` | ambientCG PaintedMetal012 | chapa pintada desgastada (desconchones + óxido) |
+| `painted-clean` | ambientCG Metal016 | chapa pintada entera (pintura fresca) |
+
+Reglas de aplicación adquiridas:
+
+- **El esmalte del GLB tiñe la chapa**: `baseColorFactor` del material se conserva como
+  color del `MeshStandardMaterial` nuevo (convertido lineal→sRGB para conservar el
+  verde/azul/gris autorado); el resto de sets usan su albedo tal cual.
+- **Deterioro visual**: `painted-steel` mezcla en el fragment shader los albedos
+  `painted-clean` ↔ `painted-steel` con `factor = 0.6·deterioro + 0.4·(edad/100)` del
+  config del plano (0 = recién pintado, 1 = ruina). Al regenerar, los materiales se
+  recomponen con el nuevo factor. El agua aún no altera ese factor (fase de simulación
+  de humedad).
+- **AO por vértices**: los assets exportan `COLOR_0` (horneado en Cycles); el visor
+  conserva `vertexColors` al sustituir materiales, incluidos los texturizados.
+- **Excepción deliberada al patrón por carpetas**: los calcos (`decal-label`) van
+  **embebidos en el GLB** como atlas PNG generado en Blender, porque son contenido
+  propio de cada máquina (número de serie, avisos) y no un set material compartido.
+
+
 ## Alternativas evaluadas
 
 - **Horneado procedural en bpy** (nodos → imágenes hornadas): viable pero con pipeline

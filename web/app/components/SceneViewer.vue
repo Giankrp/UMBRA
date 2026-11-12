@@ -70,6 +70,9 @@ const container = ref<HTMLDivElement | null>(null);
 const semilla = ref(7);
 const numSalas = ref(4);
 const deterioro = ref(0.65);
+// Años de la instalación (0–100): segunda mitad del factor de deterioro
+// visual — 0.6·deterioro + 0.4·edad/100 (FRONTEND.md).
+const edad = ref(0);
 const estadoPlano = ref<"listo" | "cargando" | "error">("cargando");
 const mensajePlano = ref("");
 let llamarRegenerar: (() => void) | null = null;
@@ -255,6 +258,19 @@ onMounted(async () => {
     placa.colorSpace = THREE.SRGBColorSpace;
     materialesPorNombre.set(
       "metal-plate",
+      () =>
+        new THREE.MeshStandardMaterial({
+          map: placa,
+          metalness: 0.85,
+          normalMap: placaNormal,
+          roughness: 1.0,
+          roughnessMap: placaRugosidad,
+        }),
+    );
+    // El marco metálico de `wall-door` (`steel-frame`, ADR-0003) reutiliza las
+    // texturas de placa de acero ya cargadas en memoria (0 bytes adicionales).
+    materialesPorNombre.set(
+      "steel-frame",
       () =>
         new THREE.MeshStandardMaterial({
           map: placa,
@@ -461,6 +477,7 @@ onMounted(async () => {
       const resp = await fetch("/api/world/generate", {
         body: JSON.stringify({
           deterioro: deterioro.value,
+          edad: edad.value,
           numHabitaciones: numSalas.value,
           semilla: semilla.value,
         }),
@@ -724,6 +741,8 @@ onBeforeUnmount(() => {
       <input id="salas" v-model.number="numSalas" type="number" min="1" max="16" step="1" />
       <label for="deterioro">deterioro</label>
       <input id="deterioro" v-model.number="deterioro" type="number" min="0" max="1" step="0.05" />
+      <label for="edad">edad</label>
+      <input id="edad" v-model.number="edad" type="number" min="0" max="100" step="1" />
       <label for="ritmo">ritmo</label>
       <select id="ritmo" v-model.number="velocidad">
         <option :value="0.5">lento</option>
