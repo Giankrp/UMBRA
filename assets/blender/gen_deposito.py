@@ -28,7 +28,7 @@ al.escena_nueva()
 acero = al.material_pbr("metal-plate", "4e545c", rugosidad=0.55, metalico=0.85)
 pintado = al.material_pbr("painted-steel", "63806d", rugosidad=0.5, metalico=0.0)  # verde depósito
 panel = al.material_pbr("panel-light", "8a8f94", rugosidad=0.5, metalico=0.1)
-decal = al.material_decal("decal-label", "/tmp/opencode/calcos.png")
+decal = al.material_decal("decal-label", "calcos.png")
 
 ACERO, PINTADO, PANEL, DECAL = 0, 1, 2, 3
 
@@ -80,9 +80,9 @@ al.cilindro(bm, (0.26, -0.13, 0.155), 0.01, 0.02, ACERO, segmentos=8, eje="y")
 # Calco PELIGRO en el casco (junto al nivel).
 al.placa_calco(bm, (-0.05, -0.281, 0.95), (0.05, -0.276, 1.05), (0, 1), DECAL)
 
-# Nivel: tubo vertical con escala y dos válvulas.
-al.cilindro(bm, (0.27, -0.08, 0.3), 0.015, 0.9, ACERO)
-al.caja(bm, (0.265, -0.1, 0.3), (0.285, -0.095, 1.2), PANEL)
+# Nivel: tubo vertical acotado a tope entre las dos válvulas y escala graduada.
+al.cilindro(bm, (0.27, -0.08, 0.34), 0.015, 0.86, ACERO)
+al.caja(bm, (0.265, -0.1, 0.34), (0.285, -0.095, 1.2), PANEL)
 for z in (0.3, 1.2):
     al.cilindro(bm, (0.27, -0.08, z), 0.03, 0.04, ACERO)
 

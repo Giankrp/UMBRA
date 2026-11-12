@@ -32,7 +32,9 @@ concreto = al.material_pbr("concrete-rough", "75716b", rugosidad=0.95)
 bm = bmesh.new()
 # Cara superior en z=0 (pivote), losa colgando hasta z=-GROSOR.
 al.caja(bm, (-HUELLA / 2, -HUELLA / 2, -GROSOR), (HUELLA / 2, HUELLA / 2, 0.0))
-al.objeto("floor", bm, [concreto])
+pieza = al.objeto("floor", bm, [concreto])
+al.acabar(pieza)
+al.hornear_ao(pieza)
 
 al.guardar_blend(blend)
 al.exportar(glb)

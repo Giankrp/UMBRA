@@ -32,7 +32,7 @@ rojo = al.material_pbr("pilot-red", "a03028", rugosidad=0.5, emision_hex="a03028
 ambar = al.material_pbr("pilot-amber", "a06a28", rugosidad=0.5, emision_hex="a06a28", emision_fuerza=1.2)
 verde = al.material_pbr("pilot-green", "2f8a4a", rugosidad=0.5, emision_hex="2f8a4a", emision_fuerza=1.2)
 oxido = al.material_pbr("steel-rough", "4e545c", rugosidad=0.6, metalico=0.8)  # escape oxidado
-decal = al.material_decal("decal-label", "/tmp/opencode/calcos.png")
+decal = al.material_decal("decal-label", "calcos.png")
 
 ACERO, PINTADO, PANEL, ROJO, AMBAR, VERDE, OXIDO, DECAL = 0, 1, 2, 3, 4, 5, 6, 7
 
@@ -85,11 +85,17 @@ for x, mat in ((-0.15, ROJO), (-0.02, AMBAR), (0.11, VERDE)):
 al.cilindro(bm, (0.19, 0.66, 0.62), 0.03, 0.03, ROJO)                     # paro seta
 al.cilindro(bm, (0.19, 0.65, 0.62), 0.04, 0.012, ACERO)
 
-# Escape: tramo vertical, silenciador, codo y sombrerete (z máx = 1,2).
-al.cilindro(bm, (-0.45, 0.25, 0.85), 0.07, 0.2, OXIDO)
-al.cilindro(bm, (-0.45, 0.25, 1.02), 0.12, 0.12, PINTADO)                # silenciador
-al.cilindro(bm, (-0.45, 0.25, 1.05), 0.07, 0.2, OXIDO, eje="x")
-al.cilindro(bm, (-0.25, 0.25, 1.05), 0.07, 0.1, OXIDO)
+# Escape: tramo vertical, silenciador, codo curvo de salida y sombrerete (z máx = 1,2).
+al.cilindro(bm, (-0.45, 0.25, 0.85), 0.065, 0.16, OXIDO)
+al.cilindro(bm, (-0.45, 0.25, 1.01), 0.115, 0.13, PINTADO)               # silenciador
+al.tubo_curvo(
+    bm,
+    [(-0.34, 0.25, 1.06), (-0.27, 0.25, 1.07), (-0.25, 0.25, 1.15)],
+    0.055,
+    OXIDO,
+    segmentos=24,
+    por_tramo=5,
+)
 al.esfera(bm, (-0.25, 0.25, 1.17), (0.1, 0.1, 0.03), OXIDO)               # sombrerete
 
 # Depósito de combustible y caja de batería junto al motor.

@@ -29,7 +29,9 @@ concreto = al.material_pbr("concrete-rough", "75716b", rugosidad=0.95)
 
 bm = bmesh.new()
 al.caja(bm, (-LARGO / 2, -GROSOR / 2, 0.0), (LARGO / 2, GROSOR / 2, ALTO))
-al.objeto("wall-straight", bm, [concreto])
+pieza = al.objeto("wall-straight", bm, [concreto])
+al.acabar(pieza)
+al.hornear_ao(pieza)
 
 al.guardar_blend(blend)
 al.exportar(glb)

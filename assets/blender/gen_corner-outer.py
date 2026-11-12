@@ -32,7 +32,9 @@ concreto = al.material_pbr("concrete-rough", "75716b", rugosidad=0.95)
 
 bm = bmesh.new()
 al.caja(bm, (-GROSOR / 2, -GROSOR / 2, 0.0), (GROSOR / 2, GROSOR / 2, ALTO))
-al.objeto("corner-outer", bm, [concreto])
+pieza = al.objeto("corner-outer", bm, [concreto])
+al.acabar(pieza)
+al.hornear_ao(pieza)
 
 al.guardar_blend(blend)
 al.exportar(glb)

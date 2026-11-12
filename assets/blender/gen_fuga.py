@@ -6,6 +6,7 @@ Pivote: centro de la base de la bandeja (apoya en el suelo).
 Uso headless:
     blender --background --python assets/blender/gen_fuga.py -- <salida.blend> <salida.glb>
 """
+import math
 import os
 import sys
 
@@ -41,31 +42,37 @@ for y in (-0.24, 0.22):
 al.cilindro(bm, (0.0, 0.0, 0.02), 0.19, 0.012, AGUA, segmentos=32)   # charco
 al.caja(bm, (0.061, -0.03, 0.3), (0.066, 0.03, 0.37), AGUA)              # placa
 
-# Montante con brida de base y 4 pernos.
-al.cilindro(bm, (0.0, 0.0, 0.02), 0.11, 0.03, ACERO, segmentos=32)     # brida
+# Montante con brida de base y 4 pernos (a tope, sin solapar volúmenes).
+al.cilindro(bm, (0.0, 0.0, 0.032), 0.11, 0.03, ACERO, segmentos=32)     # brida
 for x, y in ((-0.08, 0.0), (0.08, 0.0), (0.0, -0.08), (0.0, 0.08)):
-    al.cilindro(bm, (x, y, 0.05), 0.012, 0.02, ACERO, segmentos=8)
-al.cilindro(bm, (0.0, 0.0, 0.05), 0.06, 0.75, ACERO, segmentos=32)     # montante
+    al.cilindro(bm, (x, y, 0.062), 0.012, 0.02, ACERO, segmentos=8)
+al.cilindro(bm, (0.0, 0.0, 0.062), 0.06, 0.72, ACERO, segmentos=32)     # montante
 
 # Dos abrazaderas con orejetas y pernos.
-for z in (0.25, 0.6):
+for z in (0.25, 0.58):
     al.cilindro(bm, (0.0, 0.0, z), 0.068, 0.03, PINTADO, segmentos=32)
-    al.caja(bm, (0.06, -0.03, z + 0.005), (0.1, 0.03, z + 0.025), PINTADO)
-    al.cilindro(bm, (0.085, 0.0, z + 0.025), 0.01, 0.02, ACERO, segmentos=8)
+    al.caja(bm, (0.065, -0.03, z + 0.005), (0.105, 0.03, z + 0.025), PINTADO)
+    al.cilindro(bm, (0.088, 0.0, z + 0.025), 0.01, 0.02, ACERO, segmentos=8)
 
-# Codo superior: tramo en Y y boca rota hacia delante (cae el agua al centro).
-al.cilindro(bm, (0.0, 0.0, 0.8), 0.06, 0.15, ACERO, segmentos=32)
-al.cilindro(bm, (0.0, -0.12, 0.95), 0.06, 0.12, ACERO, eje="y", segmentos=32)
-al.cilindro(bm, (0.0, -0.12, 0.95), 0.075, 0.02, ACERO, segmentos=32)  # collarín roto
+# Codo superior curvo en S hacia delante y boca reventada con brida desgarrada.
+arco_fuga = [
+    (0.0, 0.0, 0.78),
+    (0.0, -0.02, 0.86),
+    (0.0, -0.08, 0.92),
+    (0.0, -0.12, 0.98),
+]
+al.tubo_curvo(bm, arco_fuga, 0.06, ACERO, segmentos=32, por_tramo=5)
+al.cilindro(bm, (0.0, -0.12, 0.97), 0.076, 0.025, ACERO, segmentos=32)  # collarín roto
 
-# 3 púas de chapa desgarrada alrededor de la boca (rotura visible).
-al.caja(bm, (-0.07, -0.16, 0.97), (-0.03, -0.1, 1.1), ACERO)          # púa izquierda
-al.caja(bm, (0.03, -0.16, 0.97), (0.07, -0.1, 1.06), ACERO)           # púa derecha
-al.caja(bm, (-0.02, -0.05, 0.97), (0.02, 0.05, 1.08), ACERO)          # púa posterior
+# 4 lengüetas de chapa desgarrada alrededor de la boca (z_max = 1,1 m).
+al.caja(bm, (-0.065, -0.15, 0.995), (-0.035, -0.09, 1.1), ACERO)        # púa izquierda
+al.caja(bm, (0.035, -0.15, 0.995), (0.065, -0.09, 1.07), ACERO)         # púa derecha
+al.caja(bm, (-0.03, -0.075, 0.995), (0.03, -0.05, 1.085), ACERO)        # púa posterior
+al.caja(bm, (-0.025, -0.185, 0.995), (0.025, -0.16, 1.05), ACERO)       # púa frontal
 
-# Hilos de goteo hasta la bandeja (geometría mínima, no simulación).
-for x in (-0.02, 0.02):
-    al.caja(bm, (x - 0.004, -0.13, 0.06), (x + 0.004, -0.12, 0.95), AGUA)
+# Chorros/hilos de agua cayendo desde la boca rota hasta el charco de la bandeja.
+for x, y, r in ((-0.02, -0.12, 0.007), (0.018, -0.13, 0.005), (0.0, -0.10, 0.006)):
+    al.cilindro(bm, (x, y, 0.032), r, 0.95, AGUA, segmentos=8)
 
 pieza = al.objeto("fuga", bm, [acero, pintado, agua])
 al.acabar(pieza)

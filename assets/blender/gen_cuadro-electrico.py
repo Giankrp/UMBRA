@@ -27,7 +27,7 @@ al.escena_nueva()
 acero = al.material_pbr("metal-plate", "4e545c", rugosidad=0.55, metalico=0.85)
 pintado = al.material_pbr("painted-steel", "b7bcc0", rugosidad=0.45, metalico=0.0)  # gris RAL7035
 panel = al.material_pbr("panel-light", "8f959b", rugosidad=0.45, metalico=0.1)
-decal = al.material_decal("decal-label", "/tmp/opencode/calcos.png")
+decal = al.material_decal("decal-label", "calcos.png")
 rojo = al.material_pbr("pilot-red", "a03028", rugosidad=0.5, emision_hex="a03028", emision_fuerza=1.2)
 ambar = al.material_pbr("pilot-amber", "a06a28", rugosidad=0.5, emision_hex="a06a28", emision_fuerza=1.2)
 verde = al.material_pbr("pilot-green", "2f8a4a", rugosidad=0.5, emision_hex="2f8a4a", emision_fuerza=1.2)

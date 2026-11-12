@@ -6,6 +6,7 @@ espiga y placa de características. Pivote: centro de la base.
 Uso headless:
     blender --background --python assets/blender/gen_bomba.py -- <salida.blend> <salida.glb>
 """
+import math
 import os
 import sys
 
@@ -28,72 +29,81 @@ hormigon = al.material_pbr("concrete-rough", "75716b", rugosidad=0.95)
 acero = al.material_pbr("metal-plate", "4e545c", rugosidad=0.55, metalico=0.85)
 pintado = al.material_pbr("painted-steel", "6f8ea3", rugosidad=0.5, metalico=0.0)  # azul máquina
 panel = al.material_pbr("panel-light", "8a8f94", rugosidad=0.5, metalico=0.1)
-decal = al.material_decal("decal-label", "/tmp/opencode/calcos.png")
+decal = al.material_decal("decal-label", "calcos.png")
 
 HORMIGON, ACERO, PINTADO, PANEL, DECAL = 0, 1, 2, 3, 4
 
 bm = bmesh.new()
 
-# Plinto con 4 anclajes y canal de drenaje.
+# Plinto de hormigón con 4 placas de anclaje y pernos.
 al.caja(bm, (-0.4, -0.3, 0.0), (0.4, 0.3, 0.1), HORMIGON)
 for x in (-0.32, 0.32):
     for y in (-0.22, 0.22):
-        al.caja(bm, (x - 0.03, y - 0.03, 0.1), (x + 0.03, y + 0.03, 0.13), ACERO)
-al.caja(bm, (-0.36, -0.02, 0.1), (0.36, 0.02, 0.11), HORMIGON)          # canal
+        al.caja(bm, (x - 0.035, y - 0.035, 0.1), (x + 0.035, y + 0.035, 0.12), ACERO)
+        al.cilindro(bm, (x, y, 0.12), 0.012, 0.02, ACERO, segmentos=8)
 
-# Motor horizontal con 6 aletas y caja de bornes.
-al.cilindro(bm, (-0.32, 0.0, 0.26), 0.16, 0.25, ACERO, eje="x", segmentos=32)
+# Bancada metálica bajo motor y voluta (apoyo real al plinto, sin piezas flotando).
+al.caja(bm, (-0.34, -0.14, 0.1), (-0.12, 0.14, 0.15), PINTADO)
+al.caja(bm, (-0.02, -0.15, 0.1), (0.14, 0.15, 0.15), PINTADO)
+
+# Motor horizontal esmaltado en azul con 6 aletas, tapa trasera y caja de bornes.
+al.cilindro(bm, (-0.32, 0.0, 0.28), 0.15, 0.22, PINTADO, eje="x", segmentos=32)
 for i in range(6):
-    al.cilindro(bm, (-0.3 + i * 0.04, 0.0, 0.26), 0.175, 0.012, ACERO, eje="x", segmentos=32)
-al.cilindro(bm, (-0.33, 0.0, 0.26), 0.1, 0.03, PINTADO, eje="x", segmentos=32)  # tapa delantera
-al.caja(bm, (-0.28, -0.07, 0.42), (-0.12, 0.07, 0.5), PINTADO)          # bornes
-al.cilindro(bm, (-0.2, 0.0, 0.5), 0.02, 0.03, ACERO)                    # prensaestopas
-al.tubo_curvo(bm, [(-0.2, -0.06, 0.48), (-0.24, -0.18, 0.54), (-0.2, -0.29, 0.46)], 0.013, PINTADO)  # cable al muro
+    al.cilindro(bm, (-0.30 + i * 0.032, 0.0, 0.28), 0.165, 0.012, PINTADO, eje="x", segmentos=32)
+al.cilindro(bm, (-0.35, 0.0, 0.28), 0.13, 0.03, ACERO, eje="x", segmentos=32)    # caperuza ventilador
+al.caja(bm, (-0.28, -0.07, 0.43), (-0.14, 0.07, 0.50), PINTADO)                  # caja de bornes
+al.cilindro(bm, (-0.21, 0.0, 0.50), 0.018, 0.025, ACERO)                         # prensaestopas superior
+al.tubo_curvo(bm, [(-0.21, -0.07, 0.47), (-0.24, -0.18, 0.52), (-0.21, -0.28, 0.44)], 0.013, ACERO)
 
-# Guarda del acople (marco abierto, no macizo).
-al.caja(bm, (-0.1, -0.06, 0.15), (-0.05, 0.06, 0.4), ACERO)
-for z in (0.2, 0.35):
-    al.caja(bm, (-0.1, -0.075, z), (-0.05, 0.075, z + 0.015), PINTADO)
-al.cilindro(bm, (-0.05, 0.0, 0.32), 0.22, 0.2, ACERO, eje="x", segmentos=32)          # voluta
+# Eje visto, acople y guarda protectora entre motor y voluta.
+al.cilindro(bm, (-0.10, 0.0, 0.28), 0.035, 0.08, ACERO, eje="x", segmentos=16)
+al.caja(bm, (-0.09, -0.065, 0.15), (-0.03, 0.065, 0.38), ACERO)
 
-# Corona de 8 pernos de la voluta (sobre su cara X+).
-import math
+# Voluta centrífuga esmaltada con corona de 8 pernos sobre su tapa frontal (X+).
+al.cilindro(bm, (-0.03, 0.0, 0.32), 0.20, 0.18, PINTADO, eje="x", segmentos=32)
+al.cilindro(bm, (0.15, 0.0, 0.32), 0.17, 0.02, ACERO, eje="x", segmentos=32)     # plato frontal
 for k in range(8):
     a = k * math.tau / 8
-    y, z = 0.19 * math.cos(a), 0.32 + 0.19 * math.sin(a)
-    al.cilindro(bm, (0.15, y, z), 0.016, 0.025, ACERO, segmentos=8, eje="x")
+    y, z = 0.175 * math.cos(a), 0.32 + 0.175 * math.sin(a)
+    al.cilindro(bm, (0.15, y, z), 0.014, 0.02, ACERO, segmentos=8, eje="x")
 
-# Aspiración vertical con brida y 4 pernos.
-al.cilindro(bm, (-0.15, 0.0, 0.26), 0.06, 0.15, ACERO)
-al.cilindro(bm, (-0.15, 0.0, 0.41), 0.1, 0.03, ACERO)
-for x, y in ((-0.21, 0.0), (-0.09, 0.0), (-0.15, -0.06), (-0.15, 0.06)):
-    al.cilindro(bm, (x, y, 0.44), 0.014, 0.02, ACERO, segmentos=8)
+# Colector de aspiración axial (sale de X+ y gira hacia arriba con brida).
+al.cilindro(bm, (0.17, 0.0, 0.32), 0.095, 0.025, ACERO, eje="x", segmentos=32)   # brida aspiración
+arco_aspiracion = [
+    (0.195 + 0.11 * math.sin(k * (math.pi / 2) / 5), 0.0, 0.43 - 0.11 * math.cos(k * (math.pi / 2) / 5))
+    for k in range(6)
+]
+al.tubo_curvo(bm, arco_aspiracion, 0.06, PINTADO, segmentos=24, por_tramo=4)
+al.cilindro(bm, (0.305, 0.0, 0.43), 0.095, 0.03, ACERO, segmentos=32)            # brida superior aspiración
+for dx, dy in ((-0.07, 0.0), (0.07, 0.0), (0.0, -0.07), (0.0, 0.07)):
+    al.cilindro(bm, (0.305 + dx, dy, 0.46), 0.012, 0.02, ACERO, segmentos=8)
 
-# Descarga en cuello de ganso: subida, codo frontal y remate a 1,0 m.
-al.cilindro(bm, (0.1, 0.0, 0.32), 0.07, 0.55, ACERO, segmentos=32)
-al.cilindro(bm, (0.1, -0.15, 0.87), 0.07, 0.15, ACERO, eje="y", segmentos=32)
-al.cilindro(bm, (0.1, 0.0, 0.87), 0.07, 0.13, ACERO, segmentos=32)
-al.cilindro(bm, (0.1, 0.0, 0.32), 0.1, 0.03, ACERO)
-al.cilindro(bm, (0.1, 0.0, 0.87), 0.1, 0.03, ACERO)
-for x, y in ((0.04, 0.0), (0.16, 0.0), (0.1, -0.06), (0.1, 0.06)):
-    al.cilindro(bm, (x, y, 0.35), 0.014, 0.02, ACERO, segmentos=8)
+# Descarga vertical desde el lomo de la voluta con cuello de ganso curvo (z_max = 1,0 m).
+al.cilindro(bm, (0.06, 0.0, 0.50), 0.065, 0.04, PINTADO, segmentos=32)           # cuello voluta
+al.cilindro(bm, (0.06, 0.0, 0.54), 0.10, 0.03, ACERO, segmentos=32)              # brida base descarga
+for dx, dy in ((-0.075, 0.0), (0.075, 0.0), (0.0, -0.075), (0.0, 0.075)):
+    al.cilindro(bm, (0.06 + dx, dy, 0.57), 0.012, 0.02, ACERO, segmentos=8)
+al.cilindro(bm, (0.06, 0.0, 0.57), 0.065, 0.19, PINTADO, segmentos=32)           # tramo vertical
+arco_descarga = [
+    (0.06, -0.14 + 0.14 * math.cos(k * (math.pi / 2) / 6), 0.76 + 0.14 * math.sin(k * (math.pi / 2) / 6))
+    for k in range(7)
+]
+al.tubo_curvo(bm, arco_descarga, 0.065, PINTADO, segmentos=32, por_tramo=4)
+al.cilindro(bm, (0.06, -0.17, 0.90), 0.10, 0.03, ACERO, eje="y", segmentos=32)   # brida salida (z_max = 1,0)
+for dx, dz in ((-0.075, 0.0), (0.075, 0.0), (0.0, -0.075), (0.0, 0.075)):
+    al.cilindro(bm, (0.06 + dx, -0.14, 0.90 + dz), 0.012, 0.02, ACERO, segmentos=8, eje="y")
 
-# Manómetro en espiga junto a la descarga: vástago, cuerpo y dial.
-al.cilindro(bm, (0.22, 0.05, 0.5), 0.012, 0.06, ACERO)
-al.cilindro(bm, (0.22, 0.05, 0.56), 0.045, 0.025, ACERO)
-al.caja(bm, (0.18, 0.055, 0.54), (0.26, 0.06, 0.585), PANEL)             # dial
+# Manómetro radial sobre la brida de descarga: espiga, caja cilíndrica y esfera.
+al.cilindro(bm, (0.06, 0.065, 0.66), 0.012, 0.05, ACERO, eje="y", segmentos=12)
+al.cilindro(bm, (0.06, 0.115, 0.66), 0.045, 0.025, ACERO, eje="y", segmentos=24)
+al.cilindro(bm, (0.06, 0.14, 0.66), 0.038, 0.005, PANEL, eje="y", segmentos=24)
 
-# Tapón de purga de la voluta, placa de alineación y pernos del plinto.
-al.cilindro(bm, (-0.05, -0.25, 0.2), 0.02, 0.03, ACERO, segmentos=16, eje="y")
-al.caja(bm, (-0.1, -0.02, 0.4), (-0.05, 0.02, 0.415), PANEL)
-for x in (-0.3, 0.24):
-    al.caja(bm, (x, -0.27, 0.1), (x + 0.06, -0.22, 0.13), ACERO)
+# Tapón de purga inferior de la voluta.
+al.cilindro(bm, (0.06, -0.22, 0.22), 0.02, 0.03, ACERO, segmentos=12, eje="y")
 
-# Calco de tensión en la caja de bornes.
-al.placa_calco(bm, (-0.26, -0.05, 0.5), (-0.14, 0.05, 0.506), (1, 0), DECAL)
-
-# Placa de características en el motor.
-al.caja(bm, (-0.3, -0.09, 0.3), (-0.16, -0.085, 0.38), PANEL)
+# Calco de tensión en la tapa de la caja de bornes y placa en el motor.
+al.placa_calco(bm, (-0.26, -0.05, 0.50), (-0.16, 0.05, 0.505), (1, 0), DECAL)
+al.caja(bm, (-0.28, -0.168, 0.25), (-0.16, -0.162, 0.32), PANEL)
 
 pieza = al.objeto("bomba", bm, [hormigon, acero, pintado, panel, decal])
 al.acabar(pieza)

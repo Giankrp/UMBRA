@@ -19,7 +19,7 @@ El catálogo modular (Blender → `.glb` → Three.js) es consumido por tres lad
 | suelo | centro de su cara superior (y=0 = nivel de suelo) |
 | pared / pared con puerta/ventana | centro de su cara inferior (apoya en el suelo) |
 | poste de esquina | centro de su base (apoya en el suelo) |
-| tubería / conducto | inicio del eje, en el primer punto de unión |
+| tubería / conducto | centro del tramo / del codo (y = z = 0) |
 | maquinaria | centro de su base (apoya en el suelo) |
 
 **UVs (enmienda tras el test real del 2026-10-27):** toda primitiva exporta
@@ -38,7 +38,7 @@ un único texel y las superficies se verían planas).
 - Poste de esquina exterior (`corner-outer`): **0,2 × 0,2 × 4,0 m** — cierra el vértice exterior de la habitación; regla de ensamblaje: [PROCEDURAL-GENERATION.md](../PROCEDURAL-GENERATION.md).
 - Habitaciones: dimensiones en **múltiplos de 4 m** (alineado con el paso 3 del pipeline de [PROCEDURAL-GENERATION.md](../PROCEDURAL-GENERATION.md)).
 - Hueco de puerta en la pared con puerta: **1,2 m × 2,2 m** (centrado); ventanas: definición posterior.
-- Tubería nominal: **Ø 0,25 m**.
+- Tubería nominal: **Ø 0,12 m** (brida Ø 0,18 m, compatible con las bocas de `bomba` y `fuga`; `tuberia-recta` de 2,0 × 0,18 × 0,21 m y `tuberia-codo` de 0,39 × 0,39 × 0,21 m).
 - `test-cube` (primer asset de verificación): **1 × 1 × 1 m**.
 - **Maquinaria (primera tanda, v0)** — huellas todas ≤ 2 m para caber centradas en una celda de 4 m y dejar paso alrededor; pivote en el centro de la base (tabla de arriba, "maquinaria"):
   - `generador`: **2,0 (x) × 1,6 (y) × 1,2 (z alto) m** — cuerpo sobre bancada.

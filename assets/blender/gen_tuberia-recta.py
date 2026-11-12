@@ -30,20 +30,23 @@ ACERO, PINTADO = 0, 1
 
 bm = bmesh.new()
 
-# Tramo principal y bridas de unión con 4 pernos cada una.
-al.cilindro(bm, (-1.0, 0.0, 0.0), 0.06, 2.0, ACERO, eje="x", segmentos=32)
-for x in (-0.965, 0.965):                                             # cordones de soldadura
-    al.cilindro(bm, (x, 0.0, 0.0), 0.064, 0.008, ACERO, eje="x", segmentos=32)
-for x in (-1.0, 0.97):
-    al.cilindro(bm, (x, 0.0, 0.0), 0.09, 0.03, ACERO, eje="x", segmentos=32)
-    for y, z in ((-0.065, 0.0), (0.065, 0.0), (0.0, -0.065), (0.0, 0.065)):
-        al.cilindro(bm, (x + 0.03, y, z), 0.012, 0.02, ACERO, segmentos=8, eje="x")
+# Tramo principal entre caras interiores de brida y cordones de soldadura.
+al.cilindro(bm, (-0.97, 0.0, 0.0), 0.06, 1.94, ACERO, eje="x", segmentos=32)
+for x in (-0.97, 0.962):
+    al.cilindro(bm, (x, 0.0, 0.0), 0.065, 0.008, ACERO, eje="x", segmentos=32)
+
+# Bridas de unión en ambos extremos (x ∈ [-1,0, -0,97] y [0,97, 1,0]) con 4 pernos interiores.
+al.cilindro(bm, (-1.0, 0.0, 0.0), 0.09, 0.03, ACERO, eje="x", segmentos=32)
+al.cilindro(bm, (0.97, 0.0, 0.0), 0.09, 0.03, ACERO, eje="x", segmentos=32)
+for x_perno in (-0.97, 0.95):
+    for y, z in ((-0.068, 0.0), (0.068, 0.0), (0.0, -0.068), (0.0, 0.068)):
+        al.cilindro(bm, (x_perno, y, z), 0.011, 0.02, ACERO, segmentos=8, eje="x")
 
 # Abrazaderas con orejeta de anclaje a muro.
 for x in (-0.5, 0.5):
     al.cilindro(bm, (x, 0.0, 0.0), 0.07, 0.04, PINTADO, eje="x", segmentos=32)
-    al.caja(bm, (x, -0.02, -0.11), (x + 0.04, 0.02, -0.06), PINTADO)
-    al.caja(bm, (x, -0.02, -0.12), (x + 0.04, 0.02, -0.1), ACERO)
+    al.caja(bm, (x, -0.02, -0.10), (x + 0.04, 0.02, -0.06), PINTADO)
+    al.caja(bm, (x - 0.01, -0.03, -0.12), (x + 0.05, 0.03, -0.10), ACERO)
 
 pieza = al.objeto("tuberia-recta", bm, [acero, pintado])
 al.acabar(pieza)
@@ -52,6 +55,9 @@ al.guardar_blend(blend)
 al.exportar(glb)
 al.verificar(
     glb,
+    dims=(2.0, 0.18, 0.21),
     objetos={"tuberia-recta"},
     materiales={"metal-plate", "painted-steel"},
+    z_min=-0.12,
+    z_max=0.09,
 )

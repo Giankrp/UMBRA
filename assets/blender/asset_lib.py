@@ -106,44 +106,57 @@ def caja(bm, pmin, pmax, indice_material=0):
 def cilindro(bm, base, radio, alto, indice_material=0, segmentos=24, eje="z"):
     """Cilindro de eje `eje` ("x"|"y"|"z") desde `base` hasta base+eje·alto.
     `base` = centro de la cara inferior EN EL SENTIDO del eje (metros).
-    UVs coherentes: lateral θ·radio (plano perpendicular al eje) y distancia
-    axial desde la base; tapa eje Z: proyección plana XY (como `caja`).
+    Incluye anillos axiales intermedios para que el AO horneado quede
+    localizado en las uniones, UVs laterales continuas (sin salto atan2 en ±π)
+    y proyección plana métrica en ambas tapas para cualquier eje.
     """
     if eje == "z":
-        centro = (base[0], base[1], base[2] + alto / 2)
-        rotacion = None
+        u_vec = mathutils.Vector((1, 0, 0))
+        v_vec = mathutils.Vector((0, 1, 0))
+        w_vec = mathutils.Vector((0, 0, 1))
     elif eje == "y":
-        centro = (base[0], base[1] + alto / 2, base[2])
-        rotacion = mathutils.Euler((math.pi / 2, 0, 0))
+        u_vec = mathutils.Vector((0, 0, 1))
+        v_vec = mathutils.Vector((1, 0, 0))
+        w_vec = mathutils.Vector((0, 1, 0))
     elif eje == "x":
-        centro = (base[0] + alto / 2, base[1], base[2])
-        rotacion = mathutils.Euler((0, math.pi / 2, 0))
+        u_vec = mathutils.Vector((0, 1, 0))
+        v_vec = mathutils.Vector((0, 0, 1))
+        w_vec = mathutils.Vector((1, 0, 0))
     else:
-        al.fallo(f"cilindro: eje desconocido {eje!r} (usa 'x', 'y' o 'z')")
+        fallo(f"cilindro: eje desconocido {eje!r} (usa 'x', 'y' o 'z')")
 
-    creado = bmesh.ops.create_cone(
-        bm, cap_ends=True, cap_tris=False, segments=segmentos,
-        radius1=radio, radius2=radio, depth=alto,
-        matrix=mathutils.Matrix.LocRotScale(centro, rotacion, (1, 1, 1)),
-        calc_uvs=True,
-    )
+    base_vec = mathutils.Vector(base)
+    tramos = max(1, min(16, int(round(alto / 0.12))))
     capa_uv = bm.loops.layers.uv.verify()
-    for vertice in creado["verts"]:
-        for cara in vertice.link_faces:
+
+    anillos = []
+    for k in range(tramos + 1):
+        h = alto * k / tramos
+        centro_anillo = base_vec + w_vec * h
+        anillo = []
+        for s in range(segmentos):
+            a = math.tau * s / segmentos
+            pos = centro_anillo + u_vec * (radio * math.cos(a)) + v_vec * (radio * math.sin(a))
+            anillo.append(bm.verts.new(pos))
+        anillos.append((anillo, h))
+
+    for k in range(tramos):
+        (a0, h0), (a1, h1) = anillos[k], anillos[k + 1]
+        for s in range(segmentos):
+            s1 = (s + 1) % segmentos
+            cara = bm.faces.new((a0[s], a0[s1], a1[s1], a1[s]))
             cara.material_index = indice_material
-            for bucle in cara.loops:
-                co = bucle.vert.co
-                if eje == "z" and abs(cara.normal.z) > 0.7:
-                    bucle[capa_uv].uv = (co.x, co.y)  # tapa: plano XY
-                elif eje == "z":
-                    angulo = math.atan2(co.y - base[1], co.x - base[0])
-                    bucle[capa_uv].uv = (angulo * radio, co.z - base[2])
-                elif eje == "y":
-                    angulo = math.atan2(co.z - base[2], co.x - base[0])
-                    bucle[capa_uv].uv = (angulo * radio, co.y - base[1])
-                else:  # eje x
-                    angulo = math.atan2(co.z - base[2], co.y - base[1])
-                    bucle[capa_uv].uv = (angulo * radio, co.x - base[0])
+            u0 = (math.tau * s / segmentos) * radio
+            u1 = (math.tau * (s + 1) / segmentos) * radio
+            for bucle, coord in zip(cara.loops, ((u0, h0), (u1, h0), (u1, h1), (u0, h1))):
+                bucle[capa_uv].uv = coord
+
+    for verts_tapa in (list(reversed(anillos[0][0])), anillos[-1][0]):
+        tapa = bm.faces.new(verts_tapa)
+        tapa.material_index = indice_material
+        for bucle in tapa.loops:
+            co = bucle.vert.co
+            bucle[capa_uv].uv = (co.dot(u_vec), co.dot(v_vec))
 
 
 def esfera(bm, centro, radios, indice_material=0, segmentos=16, anillos=8):
@@ -172,6 +185,7 @@ def esfera(bm, centro, radios, indice_material=0, segmentos=16, anillos=8):
 
 def objeto(nombre, bm, materiales):
     """Convierte el bmesh en un objeto enlazado a la escena, con matrices limpias."""
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     datos = bpy.data.meshes.new(nombre)
     bm.to_mesh(datos)
     bm.free()
@@ -208,13 +222,13 @@ def acabar(pieza, ancho=0.008, limite=40.0, suave=35.0):
     bpy.ops.object.shade_auto_smooth(angle=math.radians(suave))
 
 
-def hornear_ao(pieza, muestras=48):
-    """Hornea oclusión ambiental (Cycles) en un color de vértices `AO`.
+def hornear_ao(pieza, muestras=48, piso_ao=0.25):
+    """Hornea oclusión ambiental (Cycles) en un atributo de esquina `AO`.
 
-    El ojo humano detecta la suciedad en las grietas: sin AO todo parece
-    limpio aunque el albedo tenga óxido. Se exporta como COLOR_0 (glTF) y el
-    visor lo multiplica sobre la base — válido también para los materiales
-    que el visor sustituye por textura (con `vertexColors` activo).
+    Hornear en `CORNER` evita que las tapas ocultas o en contacto a tope
+    contaminen de negro las caras laterales exteriores que comparten vértice,
+    y `piso_ao` preserva luz ambiental mínima en grietas profundas. Se exporta
+    como COLOR_0 (glTF) y el visor lo multiplica sobre la base.
     """
     escena = bpy.context.scene
     escena.render.engine = "CYCLES"
@@ -225,18 +239,27 @@ def hornear_ao(pieza, muestras=48):
         o.select_set(o == pieza)
     vista.objects.active = pieza
     malla = pieza.data
-    attr = malla.color_attributes.new(name="AO", type="FLOAT_COLOR", domain="POINT")
+    attr = malla.color_attributes.new(name="AO", type="FLOAT_COLOR", domain="CORNER")
     malla.color_attributes.active_color = attr
     escena.render.bake.target = "VERTEX_COLORS"
     bpy.ops.object.bake(type="AO", target="VERTEX_COLORS", use_clear=True)
+    rango = 1.0 - piso_ao
+    for item in attr.data:
+        r, g, b, a = item.color
+        item.color = (
+            piso_ao + rango * max(0.0, min(1.0, r)),
+            piso_ao + rango * max(0.0, min(1.0, g)),
+            piso_ao + rango * max(0.0, min(1.0, b)),
+            a,
+        )
     print(f"OK: AO horneado en {pieza.name} ({len(malla.vertices)} vértices)")
 
 
 def tubo_curvo(bm, puntos, radio, indice_material=0, segmentos=10, por_tramo=8):
-    """Tubo siguiendo una Catmull-Rom por `puntos` (mangueras, cables).
+    """Tubo siguiendo una Catmull-Rom por `puntos` (mangueras, cables, codos).
 
-    Sin esto, toda manguera era un cilindro recto: la catenaria y los codos
-    suaves son de las señales de realismo más baratas que existen. UVs
+    Sin esto, toda manguera o codo era un cilindro recto: la catenaria y los
+    codos suaves son de las señales de realismo más baratas que existen. UVs
     métricas (ángulo·radio, longitud de arco) como el resto de la librería.
     """
     pts = [mathutils.Vector(p) for p in puntos]
@@ -294,21 +317,26 @@ def tubo_curvo(bm, puntos, radio, indice_material=0, segmentos=10, por_tramo=8):
             ]
             for bucle, coord in zip(cara.loops, (uv[0], uv[1], (uv[1][0], arco1), (uv[0][0], arco1))):
                 bucle[capa_uv].uv = coord
-    # Tapas (quedan ocultas dentro de racores, pero cierran el volumen).
-    for anillo, _ in (anillos[0], anillos[-1]):
-        cara = bm.faces.new(anillo)
+    # Tapas con normales hacia fuera en ambos extremos.
+    for verts_tapa in (list(reversed(anillos[0][0])), anillos[-1][0]):
+        cara = bm.faces.new(verts_tapa)
         cara.material_index = indice_material
         for bucle in cara.loops:
             bucle[capa_uv].uv = (bucle.vert.co.x, bucle.vert.co.y)
 
 
-def material_decal(nombre, ruta_png):
+def material_decal(nombre, ruta_png="calcos.png"):
     """Material de calco: atlas PNG empaquetado en el .blend (el .glb lo embebe).
 
     Los calcos (avisos, números de serie, tensión) son texto impreso: se
     aplican como mapa de color sin PBR propio — su superficie es pintura.
+    Resuelve rutas relativas al directorio de `asset_lib.py` (`assets/blender/`).
     """
-    img = bpy.data.images.load(os.path.abspath(ruta_png))
+    candidata = ruta_png
+    if not os.path.isabs(candidata) or not os.path.exists(candidata):
+        aqui = os.path.dirname(os.path.abspath(__file__))
+        candidata = os.path.join(aqui, os.path.basename(ruta_png))
+    img = bpy.data.images.load(os.path.abspath(candidata))
     img.pack()
     material = bpy.data.materials.new(nombre)
     nt = material.node_tree
@@ -326,8 +354,8 @@ def placa_calco(bm, pmin, pmax, celda, indice_material=0, celdas=(2, 2)):
 
     `celda` = (columna, fila) desde la esquina inferior izquierda del atlas.
     Cada cara se mapea a la celda COMPLETA (u/v 0–1 de la celda según la
-    posición del vértice en la cara) — mapear al centro daría un color plano.
-    Los cantos milimétricos quedan estirados, invisibles a escala de sala.
+    posición del vértice en la cara), invirtiendo `u` según el signo de la
+    normal exterior para que el texto nunca quede en espejo.
     """
     pmin, pmax = mathutils.Vector(pmin), mathutils.Vector(pmax)
     tam = pmax - pmin
@@ -348,11 +376,20 @@ def placa_calco(bm, pmin, pmax, celda, indice_material=0, celdas=(2, 2)):
             for bucle in cara.loops:
                 co = bucle.vert.co
                 if abs(normal.y) >= abs(normal.x) and abs(normal.y) >= abs(normal.z):
-                    u, v = (co.x - pmin.x) / max(tam.x, 1e-6), (co.z - pmin.z) / max(tam.z, 1e-6)
+                    u = (co.x - pmin.x) / max(tam.x, 1e-6)
+                    if normal.y > 0:
+                        u = 1.0 - u
+                    v = (co.z - pmin.z) / max(tam.z, 1e-6)
                 elif abs(normal.z) >= abs(normal.x):
-                    u, v = (co.x - pmin.x) / max(tam.x, 1e-6), (co.y - pmin.y) / max(tam.y, 1e-6)
+                    u = (co.x - pmin.x) / max(tam.x, 1e-6)
+                    if normal.z < 0:
+                        u = 1.0 - u
+                    v = (co.y - pmin.y) / max(tam.y, 1e-6)
                 else:
-                    u, v = (co.z - pmin.z) / max(tam.z, 1e-6), (co.y - pmin.y) / max(tam.y, 1e-6)
+                    u = (co.y - pmin.y) / max(tam.y, 1e-6)
+                    if normal.x < 0:
+                        u = 1.0 - u
+                    v = (co.z - pmin.z) / max(tam.z, 1e-6)
                 bucle[capa_uv].uv = (u0 + u * du, v0 + v * dv)
 
 
