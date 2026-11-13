@@ -13,7 +13,7 @@ import "math/rand/v2"
 // Version del generador: parte del contrato de reproducibilidad — los planos
 // refieren a ella y cambiar el algoritmo (incluido el desdoblamiento de la
 // semilla) la hará crecer.
-const Version = "v3"
+const Version = "v4"
 
 // Secuencia es la fuente determinista de todas las decisiones aleatorias del
 // generador. Se crea una por generación a partir de la semilla de la

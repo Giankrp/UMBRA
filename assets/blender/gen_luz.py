@@ -33,26 +33,23 @@ ACERO, PINTADO, DIFUSOR = 0, 1, 2
 
 bm = bmesh.new()
 
-# Carcasa y capuchones extremos.
-al.caja(bm, (-0.58, -0.07, 0.0), (0.58, 0.07, 0.12), PINTADO)
-for sx in (-1, 1):
-    al.caja(bm, (sx * 0.58, -0.09, -0.02), (sx * 0.6, 0.09, 0.12), ACERO)
+# Carcasa y capuchones extremos a tope (sin solapar con alas ni difusor).
+al.caja(bm, (-0.58, -0.07, 0.02), (0.58, 0.07, 0.12), PINTADO)
+for x0, x1 in ((-0.60, -0.58), (0.58, 0.60)):
+    al.caja(bm, (x0, -0.09, -0.02), (x1, 0.09, 0.12), ACERO)
 
-# Reflectores laterales (alas que bajan del cuerpo).
-for sy in (-1, 1):
-    al.caja(bm, (-0.58, sy * 0.07 - 0.01, -0.04), (0.58, sy * 0.07 + 0.01, 0.06), ACERO)
+# Reflectores laterales (alas que bajan del cuerpo, y ∈ [-0,09, -0,07] y [0,07, 0,09]).
+for y0, y1 in ((-0.09, -0.07), (0.07, 0.09)):
+    al.caja(bm, (-0.58, y0, -0.04), (0.58, y1, 0.08), ACERO)
 
-# Difusor inferior con emisión permitida (luminaria, no luz embebida).
-al.caja(bm, (-0.56, -0.055, -0.04), (0.56, 0.055, -0.02), DIFUSOR)
+# Difusor inferior en contacto directo con la carcasa (z ∈ [-0,04, 0,02]).
+al.caja(bm, (-0.58, -0.06, -0.04), (0.58, 0.06, 0.02), DIFUSOR)
 
-# 2 vástagos de suspensión con platones de techo.
+# 2 vástagos de suspensión con abrazaderas de base y platones de techo (z_max = 0,35 m).
 for x in (-0.4, 0.4):
-    al.cilindro(bm, (x, 0.0, 0.12), 0.008, 0.21, ACERO)
-    al.cilindro(bm, (x, 0.0, 0.33), 0.05, 0.02, ACERO)                # platón
-
-# Abrazaderas de cable en la base de cada vástago.
-for x in (-0.4, 0.4):
-    al.caja(bm, (x - 0.025, -0.02, 0.115), (x + 0.025, 0.02, 0.135), PINTADO)
+    al.caja(bm, (x - 0.025, -0.025, 0.12), (x + 0.025, 0.025, 0.14), PINTADO)
+    al.cilindro(bm, (x, 0.0, 0.14), 0.009, 0.19, ACERO, segmentos=16)
+    al.cilindro(bm, (x, 0.0, 0.33), 0.05, 0.02, ACERO, segmentos=24)
 
 # Tornillos de la carcasa en los extremos.
 for x in (-0.55, 0.55):

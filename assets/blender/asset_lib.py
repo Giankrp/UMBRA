@@ -84,7 +84,9 @@ def caja(bm, pmin, pmax, indice_material=0):
     métricas: 1 unidad UV = 1 m — el visor tesela la textura CC0 a escala
     física real en cualquier módulo (conención: ADR-0003).
     """
-    pmin, pmax = mathutils.Vector(pmin), mathutils.Vector(pmax)
+    a, b = mathutils.Vector(pmin), mathutils.Vector(pmax)
+    pmin = mathutils.Vector((min(a.x, b.x), min(a.y, b.y), min(a.z, b.z)))
+    pmax = mathutils.Vector((max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)))
     matriz = mathutils.Matrix.LocRotScale((pmin + pmax) / 2, None, pmax - pmin)
     creada = bmesh.ops.create_cube(bm, size=1.0, matrix=matriz, calc_uvs=True)
     capa_uv = bm.loops.layers.uv.verify()  # fallaba en silencio sin esto:
@@ -357,7 +359,9 @@ def placa_calco(bm, pmin, pmax, celda, indice_material=0, celdas=(2, 2)):
     posición del vértice en la cara), invirtiendo `u` según el signo de la
     normal exterior para que el texto nunca quede en espejo.
     """
-    pmin, pmax = mathutils.Vector(pmin), mathutils.Vector(pmax)
+    a, b = mathutils.Vector(pmin), mathutils.Vector(pmax)
+    pmin = mathutils.Vector((min(a.x, b.x), min(a.y, b.y), min(a.z, b.z)))
+    pmax = mathutils.Vector((max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)))
     tam = pmax - pmin
     u0 = celda[0] / celdas[0]
     v0 = celda[1] / celdas[1]

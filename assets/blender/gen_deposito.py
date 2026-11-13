@@ -69,26 +69,27 @@ for z in (0.35, 0.53, 0.71, 0.89, 1.07, 1.25):
 for z in (0.4, 0.8, 1.2):
     al.caja(bm, (0.26, -0.05, z), (0.30, 0.05, z + 0.02), ACERO)
 
-# 8 rigidizadores verticales del casco + orejeta de tierra.
+# 6 rigidizadores verticales del casco (dejando libre el frente Y− para placa y calco).
 for k in range(8):
     a = k * math.tau / 8 + math.tau / 16
-    cx, cy = 0.278 * math.cos(a), 0.278 * math.sin(a)
+    if math.sin(a) < -0.65:
+        continue
+    cx, cy = 0.282 * math.cos(a), 0.282 * math.sin(a)
     al.caja(bm, (cx - 0.01, cy - 0.01, 0.22), (cx + 0.01, cy + 0.01, 1.32), ACERO)
 al.caja(bm, (0.24, -0.17, 0.15), (0.28, -0.13, 0.18), ACERO)
 al.cilindro(bm, (0.26, -0.13, 0.155), 0.01, 0.02, ACERO, segmentos=8, eje="y")
 
-# Calco PELIGRO en el casco (junto al nivel).
-al.placa_calco(bm, (-0.05, -0.281, 0.95), (0.05, -0.276, 1.05), (0, 1), DECAL)
-
 # Nivel: tubo vertical acotado a tope entre las dos válvulas y escala graduada.
 al.cilindro(bm, (0.27, -0.08, 0.34), 0.015, 0.86, ACERO)
-al.caja(bm, (0.265, -0.1, 0.34), (0.285, -0.095, 1.2), PANEL)
+al.caja(bm, (0.25, -0.105, 0.35), (0.265, -0.092, 1.19), PANEL)
 for z in (0.3, 1.2):
     al.cilindro(bm, (0.27, -0.08, z), 0.03, 0.04, ACERO)
 
-# Purga inferior y placa de identificación.
-al.cilindro(bm, (0.0, -0.28, 0.28), 0.025, 0.05, ACERO, eje="y")
-al.caja(bm, (-0.12, -0.283, 0.85), (0.12, -0.28, 1.0), PANEL)
+# Purga inferior, placa de identificación y calco PELIGRO separados y con relieve limpio (sin z-fighting).
+al.cilindro(bm, (0.0, -0.295, 0.28), 0.025, 0.03, ACERO, eje="y")
+al.caja(bm, (-0.11, -0.292, 0.80), (0.11, -0.278, 0.94), PANEL)
+al.caja(bm, (-0.075, -0.290, 0.99), (0.075, -0.278, 1.12), ACERO)
+al.placa_calco(bm, (-0.065, -0.296, 1.00), (0.065, -0.290, 1.11), (0, 1), DECAL)
 
 pieza = al.objeto("deposito", bm, [acero, pintado, panel, decal])
 al.acabar(pieza)

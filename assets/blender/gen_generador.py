@@ -38,56 +38,68 @@ ACERO, PINTADO, PANEL, ROJO, AMBAR, VERDE, OXIDO, DECAL = 0, 1, 2, 3, 4, 5, 6, 7
 
 bm = bmesh.new()
 
-# Bastidor: 4 aisladores de goma + 2 carriles + 3 travesaños.
+# Bastidor: 4 aisladores de goma + 2 largueros (fijan X ∈ [-1, 1] e Y ∈ [-0,8, 0,8]) + 3 travesaños a tope.
 for x in (-0.85, 0.85):
     for y in (-0.72, 0.72):
         al.caja(bm, (x - 0.06, y - 0.06, 0.0), (x + 0.06, y + 0.06, 0.12), PINTADO)
+        al.caja(bm, (x - 0.03, y - 0.03, 0.24), (x + 0.03, y + 0.03, 0.27), ACERO)
 for y0 in (-0.73, 0.73):
     al.caja(bm, (-1.0, y0 - 0.07, 0.12), (1.0, y0 + 0.07, 0.24), ACERO)
 for x in (-0.55, 0.0, 0.55):
-    al.caja(bm, (x - 0.06, -0.7, 0.14), (x + 0.06, 0.7, 0.22), ACERO)
+    al.caja(bm, (x - 0.06, -0.66, 0.14), (x + 0.06, 0.66, 0.24), ACERO)
 
-# Bloque motor con culata redonda, pernos de cresta y louvres laterales.
-al.caja(bm, (-0.75, -0.45, 0.24), (0.35, 0.45, 0.85), PINTADO)
-al.cilindro(bm, (-0.6, 0.0, 0.72), 0.16, 1.0, PINTADO, eje="x", segmentos=32)  # culata
-for x in (-0.5, -0.2, 0.1, 0.32):
-    al.cilindro(bm, (x, 0.0, 0.88), 0.018, 0.025, ACERO, segmentos=8)
-for i in range(7):                                                       # louvres laterales
-    x = -0.66 + i * 0.13
-    al.caja(bm, (x, 0.452, 0.4), (x + 0.08, 0.47, 0.78), ACERO)
+# Bloque motor (z ∈ [0,24, 0,84]) con culata escalonada arriba (sin volúmenes solapados).
+al.caja(bm, (-0.72, -0.42, 0.24), (0.22, 0.42, 0.84), PINTADO)
+al.caja(bm, (-0.66, -0.26, 0.84), (0.16, 0.26, 0.92), PINTADO)            # culata
+al.caja(bm, (-0.62, -0.18, 0.92), (0.12, 0.18, 0.96), ACERO)              # tapa de balancines
+al.cilindro(bm, (-0.54, 0.0, 0.96), 0.032, 0.025, ACERO, segmentos=16)    # tapón de aceite
+for x in (-0.42, -0.24, -0.06, 0.08):
+    al.cilindro(bm, (x, 0.0, 0.96), 0.016, 0.02, ACERO, segmentos=8)
+al.caja(bm, (-0.18, -0.04, 0.96), (-0.02, 0.04, 1.03), ACERO)             # argolla de izado
 
-# Alternador con aletas de refrigeración (anillos finos en eje Y) y acople.
-al.cilindro(bm, (0.55, -0.45, 0.50), 0.25, 0.5, ACERO, eje="y", segmentos=32)
-for i in range(5):
-    al.cilindro(bm, (0.55, -0.4 + i * 0.08, 0.50), 0.265, 0.02, ACERO, eje="y", segmentos=32)
-al.cilindro(bm, (0.55, 0.05, 0.50), 0.27, 0.06, ACERO, eje="y", segmentos=32)
-al.caja(bm, (0.35, -0.12, 0.35), (0.55, 0.12, 0.65), ACERO)              # acople
-al.caja(bm, (0.38, -0.14, 0.32), (0.52, 0.14, 0.68), PINTADO)            # guarda del acople
+# Louvres laterales (+Y y -Y) y filtros dobles en el costado trasero (-Y).
+for i in range(4):
+    x = -0.66 + i * 0.11
+    al.caja(bm, (x, 0.42, 0.40), (x + 0.07, 0.44, 0.76), ACERO)
+    al.caja(bm, (x, -0.44, 0.40), (x + 0.07, -0.42, 0.76), ACERO)
+for x_f in (-0.08, 0.08):
+    al.cilindro(bm, (x_f, -0.48, 0.44), 0.048, 0.18, ACERO, segmentos=24) # filtros traseros
+    al.caja(bm, (x_f - 0.03, -0.48, 0.62), (x_f + 0.03, -0.42, 0.65), ACERO)
+
+# Alternador coaxial en eje X con envolvente de volante, 6 aletas y excitatriz trasera.
+al.caja(bm, (0.36, -0.22, 0.24), (0.82, 0.22, 0.34), PINTADO)             # cuna del alternador
+al.cilindro(bm, (0.22, 0.0, 0.54), 0.28, 0.12, PINTADO, eje="x", segmentos=32)  # campana volante
+al.cilindro(bm, (0.34, 0.0, 0.54), 0.24, 0.48, ACERO, eje="x", segmentos=32)    # cuerpo alternador
+for i in range(6):
+    al.cilindro(bm, (0.38 + i * 0.07, 0.0, 0.54), 0.26, 0.018, ACERO, eje="x", segmentos=32)
+al.cilindro(bm, (0.82, 0.0, 0.54), 0.19, 0.08, PINTADO, eje="x", segmentos=32)  # tapa trasera
 
 # Mangueras radiador→bloque (dos, con catenaria real) y conducto del panel.
 for y in (-0.18, 0.18):
-    al.tubo_curvo(bm, [(-0.97, y, 0.77), (-0.86, y, 0.9), (-0.73, y, 0.85)], 0.018, ACERO)
-al.cilindro(bm, (-0.06, 0.54, 0.24), 0.015, 0.11, ACERO, segmentos=16)
+    al.tubo_curvo(bm, [(-0.88, y, 0.78), (-0.80, y, 0.89), (-0.70, y, 0.82)], 0.02, ACERO)
+al.cilindro(bm, (-0.06, 0.52, 0.24), 0.018, 0.11, ACERO, segmentos=16)
 
-# Radiador: 10 aletas verticales y carenado del ventilador detrás.
-for i in range(10):
-    x = -0.95 + i * 0.035
-    al.caja(bm, (x, -0.4, 0.3), (x + 0.012, 0.4, 0.75), ACERO)
-al.caja(bm, (-0.995, -0.42, 0.28), (-0.96, 0.42, 0.78), PINTADO)
+# Radiador escalonado a tope: carenado (-0,86..-0,72), bastidor (-0,96..-0,86) y 9 aletas (-0,99..-0,96).
+al.caja(bm, (-0.86, -0.38, 0.28), (-0.72, 0.38, 0.78), PINTADO)           # carenado ventilador
+al.caja(bm, (-0.96, -0.42, 0.26), (-0.86, 0.42, 0.82), ACERO)             # núcleo radiador
+al.cilindro(bm, (-0.91, 0.0, 0.82), 0.032, 0.025, ACERO, segmentos=16)    # tapón radiador
+for i in range(9):
+    y_aleta = -0.36 + i * 0.085
+    al.caja(bm, (-0.99, y_aleta, 0.30), (-0.96, y_aleta + 0.03, 0.78), ACERO)
 
-# Panel: bisel, pantalla, tres pilotos con aro, paro de emergencia.
-al.caja(bm, (-0.2, 0.45, 0.35), (0.25, 0.65, 0.8), ACERO)                # bisel
-al.caja(bm, (-0.17, 0.47, 0.38), (0.22, 0.652, 0.77), PANEL)             # frente del panel
-al.caja(bm, (-0.12, 0.656, 0.44), (0.16, 0.66, 0.56), PINTADO)           # pantalla
-for x, mat in ((-0.15, ROJO), (-0.02, AMBAR), (0.11, VERDE)):
-    al.caja(bm, (x - 0.008, 0.652, 0.592), (x + 0.058, 0.658, 0.668), ACERO)  # aro
-    al.caja(bm, (x, 0.659, 0.6), (x + 0.05, 0.666, 0.66), mat)
-al.cilindro(bm, (0.19, 0.66, 0.62), 0.03, 0.03, ROJO)                     # paro seta
-al.cilindro(bm, (0.19, 0.65, 0.62), 0.04, 0.012, ACERO)
+# Panel de control a tope sobre el bloque (y ∈ [0,42, 0,62]), frente en relieve, pantalla, pilotos y seta en eje Y.
+al.caja(bm, (-0.20, 0.42, 0.35), (0.24, 0.62, 0.80), ACERO)               # armario del panel
+al.caja(bm, (-0.17, 0.62, 0.38), (0.21, 0.635, 0.77), PANEL)              # carátula
+al.caja(bm, (-0.13, 0.635, 0.43), (0.12, 0.648, 0.55), PINTADO)           # pantalla digital
+for x, mat in ((-0.13, ROJO), (-0.01, AMBAR), (0.11, VERDE)):
+    al.caja(bm, (x - 0.008, 0.635, 0.592), (x + 0.058, 0.646, 0.668), ACERO)
+    al.caja(bm, (x, 0.646, 0.60), (x + 0.05, 0.658, 0.66), mat)
+al.cilindro(bm, (0.17, 0.635, 0.49), 0.028, 0.014, ACERO, eje="y", segmentos=16)
+al.cilindro(bm, (0.17, 0.649, 0.49), 0.024, 0.022, ROJO, eje="y", segmentos=16)  # seta paro
 
-# Escape: tramo vertical, silenciador, codo curvo de salida y sombrerete (z máx = 1,2).
-al.cilindro(bm, (-0.45, 0.25, 0.85), 0.065, 0.16, OXIDO)
-al.cilindro(bm, (-0.45, 0.25, 1.01), 0.115, 0.13, PINTADO)               # silenciador
+# Escape: colector vertical, silenciador, codo curvo de salida y sombrerete (z máx = 1,2 m).
+al.cilindro(bm, (-0.45, 0.25, 0.84), 0.065, 0.17, OXIDO)
+al.cilindro(bm, (-0.45, 0.25, 1.01), 0.115, 0.13, PINTADO)                # silenciador
 al.tubo_curvo(
     bm,
     [(-0.34, 0.25, 1.06), (-0.27, 0.25, 1.07), (-0.25, 0.25, 1.15)],
@@ -98,25 +110,19 @@ al.tubo_curvo(
 )
 al.esfera(bm, (-0.25, 0.25, 1.17), (0.1, 0.1, 0.03), OXIDO)               # sombrerete
 
-# Depósito de combustible y caja de batería junto al motor.
-al.caja(bm, (-0.55, -0.68, 0.24), (0.15, -0.47, 0.45), PINTADO)
-al.cilindro(bm, (-0.45, -0.58, 0.45), 0.04, 0.03, ACERO)                  # tapón
-al.caja(bm, (0.6, 0.5, 0.24), (0.95, 0.7, 0.45), PINTADO)                 # batería
-al.caja(bm, (0.62, 0.52, 0.45), (0.93, 0.68, 0.47), ACERO)                # tapa batería
+# Depósito de combustible (-Y) con cinchas metálicas y caja de batería (+Y) con calco sin solapes.
+al.caja(bm, (-0.62, -0.64, 0.24), (-0.18, -0.45, 0.46), PINTADO)
+for x_c in (-0.52, -0.28):
+    al.caja(bm, (x_c - 0.015, -0.65, 0.24), (x_c + 0.015, -0.44, 0.47), ACERO)
+al.cilindro(bm, (-0.40, -0.55, 0.46), 0.038, 0.03, ACERO, segmentos=16)   # tapón diésel
+al.caja(bm, (0.58, 0.46, 0.24), (0.94, 0.65, 0.45), PINTADO)              # caja batería
+al.caja(bm, (0.57, 0.45, 0.45), (0.95, 0.66, 0.475), ACERO)               # tapa batería
+al.placa_calco(bm, (0.64, 0.65, 0.28), (0.88, 0.662, 0.42), (1, 1), DECAL)
 
-# Calco de número de serie en el frontal de la batería (+Y).
-al.placa_calco(bm, (0.64, 0.7, 0.28), (0.9, 0.706, 0.42), (1, 1), DECAL)
-
-# Placa de características en el bloque.
-al.caja(bm, (-0.55, 0.451, 0.5), (-0.35, 0.456, 0.58), PANEL)
-
-# Argolla de izado sobre la cresta de culata y cables batería→panel.
-al.caja(bm, (-0.1, -0.05, 0.87), (0.1, 0.05, 0.96), ACERO)
-al.tubo_curvo(bm, [(0.25, 0.56, 0.52), (0.45, 0.54, 0.56), (0.66, 0.56, 0.46)], 0.014, PINTADO)
-al.tubo_curvo(bm, [(0.25, 0.6, 0.44), (0.45, 0.62, 0.4), (0.66, 0.6, 0.45)], 0.011, PINTADO)
-for x in (-0.85, 0.85):
-    for y in (-0.72, 0.72):
-        al.caja(bm, (x - 0.03, y - 0.03, 0.24), (x + 0.03, y + 0.03, 0.27), ACERO)
+# Placa de características en relieve neto sobre el bloque y cables batería→panel.
+al.caja(bm, (-0.55, 0.42, 0.28), (-0.33, 0.432, 0.36), PANEL)
+al.tubo_curvo(bm, [(0.24, 0.54, 0.52), (0.42, 0.54, 0.55), (0.62, 0.54, 0.475)], 0.014, PINTADO)
+al.tubo_curvo(bm, [(0.24, 0.58, 0.44), (0.42, 0.60, 0.41), (0.62, 0.58, 0.44)], 0.012, ACERO)
 
 pieza = al.objeto("generador", bm, [acero, pintado, panel, rojo, ambar, verde, oxido, decal])
 al.acabar(pieza)

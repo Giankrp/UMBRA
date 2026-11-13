@@ -463,6 +463,28 @@ onMounted(async () => {
       geo.translate(0, -0.1, 0);
       return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x6f6b66 }));
     },
+    // Instalaciones de servicio (Fase 6): primitivas de respaldo equivalentes
+    // al pivote del GLB, por si el modelo no está disponible (FRONTEND.md).
+    luz: () => {
+      const geo = new THREE.BoxGeometry(1.2, 0.06, 0.18);
+      return new THREE.Mesh(
+        geo,
+        new THREE.MeshStandardMaterial({
+          color: 0xe8ecee,
+          emissive: 0xe8ecee,
+          emissiveIntensity: 0.6,
+        }),
+      );
+    },
+    "tuberia-codo": () => {
+      const geo = new THREE.BoxGeometry(0.4, 0.12, 0.4);
+      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
+    },
+    "tuberia-recta": () => {
+      const geo = new THREE.CylinderGeometry(0.06, 0.06, 2.0, 12);
+      geo.rotateZ(Math.PI / 2);
+      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
+    },
     "wall-door": () => {
       const perfil = new THREE.Shape();
       perfil.moveTo(-2, 0);

@@ -33,14 +33,15 @@ ACERO, PINTADO, AGUA = 0, 1, 2
 
 bm = bmesh.new()
 
-# Bandeja de goteo con 4 bordes y charco interior.
+# Bandeja de goteo con 4 bordes enrasados, charco interior y válvula lateral de corte.
 al.caja(bm, (-0.25, -0.25, 0.0), (0.25, 0.25, 0.02), PINTADO)         # fondo
-for x in (-0.24, 0.22):
-    al.caja(bm, (x, -0.25, 0.02), (x + 0.02, 0.25, 0.08), PINTADO)
-for y in (-0.24, 0.22):
-    al.caja(bm, (-0.22, y, 0.02), (0.22, y + 0.02, 0.08), PINTADO)
-al.cilindro(bm, (0.0, 0.0, 0.02), 0.19, 0.012, AGUA, segmentos=32)   # charco
-al.caja(bm, (0.061, -0.03, 0.3), (0.066, 0.03, 0.37), AGUA)              # placa
+for x0, x1 in ((-0.25, -0.22), (0.22, 0.25)):
+    al.caja(bm, (x0, -0.25, 0.02), (x1, 0.25, 0.08), PINTADO)
+for y0, y1 in ((-0.25, -0.22), (0.22, 0.25)):
+    al.caja(bm, (-0.22, y0, 0.02), (0.22, y1, 0.08), PINTADO)
+al.cilindro(bm, (0.0, 0.0, 0.02), 0.19, 0.012, AGUA, segmentos=32)    # charco
+al.cilindro(bm, (0.06, 0.0, 0.42), 0.022, 0.05, ACERO, eje="x", segmentos=16)  # vástago válvula
+al.cilindro(bm, (0.11, 0.0, 0.42), 0.055, 0.015, PINTADO, eje="x", segmentos=20)  # volante corte
 
 # Montante con brida de base y 4 pernos (a tope, sin solapar volúmenes).
 al.cilindro(bm, (0.0, 0.0, 0.032), 0.11, 0.03, ACERO, segmentos=32)     # brida

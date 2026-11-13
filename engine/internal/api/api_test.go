@@ -92,8 +92,15 @@ func TestGenerarPlano(t *testing.T) {
 	}
 	cW := int(plano.Habitaciones[0].BBox[2] / 4)
 	cD := int(plano.Habitaciones[0].BBox[3] / 4)
-	if esperado := cW*cD + 2*(cW+cD) + 4; len(plano.Colocaciones) != esperado {
-		t.Errorf("colocaciones: got %d, want %d (%dx%d celdas)", len(plano.Colocaciones), esperado, cW, cD)
+	arquitectura := 0
+	for _, c := range plano.Colocaciones {
+		switch c.Modulo {
+		case "floor", "wall-straight", "wall-door", "corner-outer":
+			arquitectura++
+		}
+	}
+	if esperado := cW*cD + 2*(cW+cD) + 4; arquitectura != esperado {
+		t.Errorf("colocaciones de arquitectura: got %d, want %d (%dx%d celdas)", arquitectura, esperado, cW, cD)
 	}
 	if cW < 2 || cD < 2 {
 		t.Errorf("sala de máquinas con máquina obligada en %dx%d celdas — el suelo 2×2 falló", cW, cD)

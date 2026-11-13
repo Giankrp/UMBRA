@@ -199,9 +199,15 @@ func TestDerivacionSalaUnicaRespetaFormula(t *testing.T) {
 				t.Fatalf("%s semilla %d: celdas (%d,%d) fuera de [%d,%d]", tamanio, semilla, cW, cD, minC, maxC)
 			}
 			esperado := cW*cD + 2*(cW+cD) + 4
-			if len(plano.Colocaciones) != esperado {
-				t.Fatalf("%s semilla %d: %d colocaciones, la fórmula exige %d (%dx%d)",
-					tamanio, semilla, len(plano.Colocaciones), esperado, cW, cD)
+			arquitectura := 0
+			for _, c := range plano.Colocaciones {
+				if esModuloArquitectura(c.Modulo) {
+					arquitectura++
+				}
+			}
+			if arquitectura != esperado {
+				t.Fatalf("%s semilla %d: %d colocaciones de arquitectura, la fórmula exige %d (%dx%d)",
+					tamanio, semilla, arquitectura, esperado, cW, cD)
 			}
 		}
 	}
@@ -269,7 +275,9 @@ func TestPlanoDeterministaYVariedad(t *testing.T) {
 
 	unicos := map[[3]float64]bool{}
 	for _, c := range p1.Colocaciones {
-		unicos[[3]float64{c.Tinte[0], c.Tinte[1], c.Tinte[2]}] = true
+		if len(c.Tinte) == 3 {
+			unicos[[3]float64{c.Tinte[0], c.Tinte[1], c.Tinte[2]}] = true
+		}
 	}
 	if len(unicos) < 2 {
 		t.Error("con deterioro 0,65 todos los tintes son idénticos — no hay variedad")
@@ -485,5 +493,94 @@ func TestEntidadesNuncaFrenteAPuerta(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// Fase 6: las instalaciones de servicio (luz/tubería) se colocan de forma
+// determinista y sin salirse de la sala. Una luz por sala; L de tubería solo
+// en salas técnicas (nunca pasillos); alturas fijas de las reglas v0.
+func TestInstalacionesPorSala(t *testing.T) {
+	for n := 1; n <= 8; n++ {
+		for semilla := range 30 {
+			cfg := configBase(t)
+			cfg.NumHabitaciones = n
+			cfg.TamanioHabitaciones = tamanioMedio
+			cfg.Deterioro = 0.6
+			cfg.Semilla = uint64(semilla)
+			plano, err := GenerarPlano(cfg)
+			if err != nil {
+				t.Fatalf("n=%d semilla=%d: %v", n, semilla, err)
+			}
+			bbox := map[string][4]float64{}
+			tipo := map[string]string{}
+			for _, h := range plano.Habitaciones {
+				bbox[h.ID] = h.BBox
+				tipo[h.ID] = h.Tipo
+			}
+			luces := map[string]int{}
+			codos := map[string]int{}
+			tramos := map[string]int{}
+			for _, c := range plano.Colocaciones {
+				if c.Modulo != "luz" && c.Modulo != "tuberia-recta" && c.Modulo != "tuberia-codo" {
+					continue
+				}
+				b, ok := bbox[c.Habitacion]
+				if !ok {
+					t.Fatalf("instalación huérfana %s en %q", c.Modulo, c.Habitacion)
+				}
+				x, z := c.Posicion[0], c.Posicion[2]
+				if x < b[0] || x > b[0]+b[2] || z < b[1] || z > b[1]+b[3] {
+					t.Fatalf("n=%d semilla=%d: %s fuera de %s (%v ∉ %v)",
+						n, semilla, c.Modulo, c.Habitacion, c.Posicion, b)
+				}
+				switch c.Modulo {
+				case "luz":
+					luces[c.Habitacion]++
+					if c.Posicion[1] != alturaLuz {
+						t.Fatalf("luz a y=%v, want %v", c.Posicion[1], alturaLuz)
+					}
+				case "tuberia-codo":
+					codos[c.Habitacion]++
+					if c.Posicion[1] != alturaTuberia {
+						t.Fatalf("codo a y=%v, want %v", c.Posicion[1], alturaTuberia)
+					}
+				case "tuberia-recta":
+					tramos[c.Habitacion]++
+					if c.Posicion[1] != alturaTuberia {
+						t.Fatalf("tramo a y=%v, want %v", c.Posicion[1], alturaTuberia)
+					}
+				}
+			}
+			for id, b := range bbox {
+				if luces[id] != 1 {
+					t.Fatalf("n=%d semilla=%d: sala %s con %d luces, want 1", n, semilla, id, luces[id])
+				}
+				if tipo[id] == "pasillo" {
+					if codos[id] != 0 || tramos[id] != 0 {
+						t.Fatalf("n=%d semilla=%d: pasillo %s con tubería", n, semilla, id)
+					}
+					continue
+				}
+				// Salas técnicas: o ambas piezas (si caben) o ninguna.
+				if codos[id] != tramos[id] {
+					t.Fatalf("n=%d semilla=%d: %s codo/tramo descuadrados (%d/%d)",
+						n, semilla, id, codos[id], tramos[id])
+				}
+				if len(b) == 4 && b[2] >= margenTuberia+0.3+largoTramo+0.1 {
+					if tipo[id] != "pasillo" && codos[id] != 1 {
+						t.Fatalf("n=%d semilla=%d: %s sin L de tubería", n, semilla, id)
+					}
+				}
+			}
+		}
+	}
+}
+
+func esModuloArquitectura(modulo string) bool {
+	switch modulo {
+	case "floor", "wall-straight", "wall-door", "corner-outer":
+		return true
+	default:
+		return false
 	}
 }

@@ -36,53 +36,59 @@ ACERO, PINTADO, PANEL, ROJO, AMBAR, VERDE, DECAL = 0, 1, 2, 3, 4, 5, 6
 
 bm = bmesh.new()
 
-# Gabinete y campana de lluvia con goterón (todo dentro de y ∈ [-0,15, 0,15]).
-al.caja(bm, (-0.4, -0.15, 0.0), (0.4, 0.12, 1.4), ACERO)
-al.caja(bm, (-0.398, -0.15, 1.36), (0.398, 0.145, 1.4), PINTADO)      # campana
-al.caja(bm, (-0.398, 0.135, 1.34), (0.398, 0.15, 1.36), PINTADO)      # goterón
+# Zócalo de apoyo (z ∈ [0,0, 0,06]) y 3 prensaestopas inferiores visibles.
+for sx in (-1, 1):
+    al.caja(bm, (sx * 0.33 - 0.05, -0.12, 0.0), (sx * 0.33 + 0.05, 0.12, 0.06), ACERO)
+al.caja(bm, (-0.28, -0.10, 0.04), (0.28, 0.08, 0.06), ACERO)              # travesaño inferior
+for x in (-0.16, 0.0, 0.16):
+    al.cilindro(bm, (x, -0.01, 0.015), 0.028, 0.045, ACERO, segmentos=16)
 
-# Puerta con junta y panel interior emportado.
-al.caja(bm, (-0.37, 0.12, 0.05), (0.37, 0.145, 1.35), PINTADO)
-al.caja(bm, (0.355, 0.13, 0.05), (0.37, 0.15, 1.35), ACERO)            # junta
-al.caja(bm, (-0.33, 0.145, 0.09), (0.33, 0.148, 1.31), ACERO)          # reborde panel
-al.caja(bm, (-0.31, 0.148, 0.11), (0.31, 0.149, 1.29), PINTADO)        # panel emportado
+# Cuerpo principal del gabinete (z ∈ [0,06, 1,34], y ∈ [-0,12, 0,10]): cero caras coplanares con techo o dorso.
+al.caja(bm, (-0.39, -0.12, 0.06), (0.39, 0.10, 1.34), PINTADO)
 
-# Bisagras de cilindro y tirador con cerradura.
-for z in (0.3, 1.0):
-    al.cilindro(bm, (-0.36, 0.132, z), 0.018, 0.1, ACERO)
-al.caja(bm, (0.30, 0.142, 0.6), (0.34, 0.15, 0.72), ACERO)             # tirador
-al.cilindro(bm, (0.32, 0.13, 0.66), 0.012, 0.02, ACERO, eje="y")       # cerradura
+# Campana de lluvia escalonada sobre el gabinete (z ∈ [1,34, 1,40]) con visera frontal.
+al.caja(bm, (-0.40, -0.13, 1.34), (0.40, 0.14, 1.37), ACERO)              # collarín superior (fija ancho X = 0,80 m)
+al.caja(bm, (-0.395, -0.125, 1.37), (0.395, 0.15, 1.40), PINTADO)         # techo campana (fija z_max = 1,40 m)
+al.caja(bm, (-0.395, 0.138, 1.325), (0.395, 0.15, 1.37), ACERO)           # goterón frontal
 
-# Visor de contador: marco y cristal.
-al.caja(bm, (-0.28, 0.146, 1.02), (-0.02, 0.149, 1.12), ACERO)
-al.caja(bm, (-0.26, 0.149, 1.04), (-0.04, 0.15, 1.10), PANEL)
-
-# Tres pilotos con aro y emisión permitida (indicadores, ADR-0003).
-for x, mat in ((-0.3, ROJO), (-0.12, AMBAR), (0.06, VERDE)):
-    al.caja(bm, (x - 0.008, 0.14, 1.142), (x + 0.058, 0.146, 1.208), ACERO)
-    al.caja(bm, (x, 0.146, 1.15), (x + 0.05, 0.15, 1.20), mat)
-
-# 5 lamas de ventilación inferiores (abiertas, separadas).
-for i in range(5):
-    z = 0.28 + i * 0.055
-    al.caja(bm, (-0.25, 0.145, z), (0.25, 0.15, z + 0.018), ACERO)
-
-# 2 prensaestopas inferiores.
-for x in (-0.2, 0.2):
-    al.cilindro(bm, (x, -0.02, 0.0), 0.035, 0.04, ACERO)
-
-# 4 escuadras de fijación con pernos.
-for z in (0.2, 1.2):
+# Dorso industrial (-Y, y ∈ [-0,15, -0,12]): travesaños de anclaje, disipador aletado y caja de acometida.
+for z_bar in (0.16, 1.16):
+    al.caja(bm, (-0.40, -0.138, z_bar), (0.40, -0.12, z_bar + 0.07), ACERO)
     for sx in (-1, 1):
-        al.caja(bm, (sx * 0.35 - 0.025, -0.15, z), (sx * 0.35 + 0.025, -0.13, z + 0.08), ACERO)
-        al.cilindro(bm, (sx * 0.35, -0.128, z + 0.04), 0.012, 0.02, ACERO, segmentos=8, eje="y")
+        al.caja(bm, (sx * 0.35 - 0.03, -0.15, z_bar - 0.01), (sx * 0.35 + 0.03, -0.138, z_bar + 0.08), ACERO)
+al.caja(bm, (-0.26, -0.134, 0.48), (0.26, -0.12, 1.04), ACERO)            # base disipador trasero
+for i in range(7):
+    x_fin = -0.21 + i * 0.07
+    al.caja(bm, (x_fin - 0.01, -0.146, 0.51), (x_fin + 0.01, -0.134, 1.01), ACERO)
+al.caja(bm, (-0.24, -0.142, 0.28), (-0.04, -0.12, 0.42), PINTADO)         # caja de acometida trasera
+al.caja(bm, (-0.23, -0.15, 0.29), (-0.05, -0.142, 0.41), ACERO)           # tapa acometida
+al.tubo_curvo(bm, [(-0.04, -0.128, 0.35), (0.08, -0.130, 0.37), (0.14, -0.12, 0.48)], 0.012, ACERO)
 
-# Nervios verticales de la puerta (rigidizan la chapa).
-for x in (-0.368, 0.352):
-    al.caja(bm, (x, 0.145, 0.12), (x + 0.016, 0.1475, 1.28), PINTADO)
+# Puerta frontal escalonada (+Y, y ∈ [0,10, 0,125]) con 3 bisagras exteriores.
+al.caja(bm, (-0.35, 0.10, 0.10), (0.35, 0.125, 1.30), PINTADO)
+for z in (0.24, 0.70, 1.12):
+    al.cilindro(bm, (-0.355, 0.112, z), 0.016, 0.08, ACERO, segmentos=16)
 
-# Calco de ALTA TENSIÓN en la puerta (bajo los pilotos).
-al.placa_calco(bm, (-0.16, 0.1495, 0.86), (-0.02, 0.15, 1.0), (0, 0), DECAL)
+# Consola superior en relieve (y ∈ [0,125, 0,136]), visor de contador y 3 pilotos con aro.
+al.caja(bm, (-0.31, 0.125, 0.98), (0.20, 0.136, 1.24), ACERO)
+al.caja(bm, (-0.28, 0.136, 1.01), (-0.04, 0.144, 1.11), PANEL)            # visor cristal
+for x, mat in ((-0.26, ROJO), (-0.12, AMBAR), (0.02, VERDE)):
+    al.caja(bm, (x - 0.008, 0.136, 1.135), (x + 0.058, 0.143, 1.205), ACERO)
+    al.caja(bm, (x, 0.143, 1.143), (x + 0.05, 0.15, 1.197), mat)
+
+# Seccionador rotativo principal y cerradura en el borde derecho de la puerta.
+al.caja(bm, (0.22, 0.125, 0.64), (0.31, 0.138, 0.76), ACERO)              # base seccionador
+al.caja(bm, (0.25, 0.138, 0.66), (0.28, 0.15, 0.74), ROJO)                # maneta rotativa
+al.cilindro(bm, (0.265, 0.125, 0.56), 0.014, 0.018, ACERO, eje="y", segmentos=16)
+
+# 5 lamas de ventilación inferiores (escalonadas a tope sobre la puerta).
+for i in range(5):
+    z = 0.22 + i * 0.06
+    al.caja(bm, (-0.26, 0.125, z), (0.20, 0.140, z + 0.022), ACERO)
+
+# Placa soporte y calco de ALTA TENSIÓN en la puerta (separación neta, sin z-fighting).
+al.caja(bm, (-0.19, 0.125, 0.74), (-0.01, 0.134, 0.92), ACERO)
+al.placa_calco(bm, (-0.175, 0.134, 0.755), (-0.025, 0.142, 0.905), (0, 0), DECAL)
 
 pieza = al.objeto("cuadro-electrico", bm, [acero, pintado, panel, rojo, ambar, verde, decal])
 al.acabar(pieza)

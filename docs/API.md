@@ -46,7 +46,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 
 ```json
 {
-  "versionGenerador": "v3",
+  "versionGenerador": "v4",
   "config": { "semilla": 12345, "numHabitaciones": 2, "deterioro": 0.65, "...": "normalizada" },
   "habitaciones": [
     { "id": "h1", "tipo": "almacen", "bbox": [0, 0, 4, 4] },
@@ -66,6 +66,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 - `yaw`: radianes (giro alrededor de Y).
 - `material`: nombre del set CC0 (compartido por nombre, [ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md)); puede omitirse si el módulo no lleva.
 - `tinte`: `[r, g, b]` multiplicador RGB 0.5–1.5 (números del PRNG según deterioro/edad); opcional.
+- `modulo` incluye desde v4 las **instalaciones de servicio**: `luz` (una por sala, techo) y `tuberia-recta`/`tuberia-codo` (L a 2,6 m en salas técnicas, nunca pasillos). Son módulos estáticos, sin estado simulado.
 - `entidades`: máquinas colocadas (pipeline paso 6): perfiles por tipo de sala sorteados por el PRNG — sala-de-maquinas 1–2 generadores (+0–1 depósito), almacén 1–3 depósitos, sala-electrica 1–2 cuadros, sala-de-bombas 1–2 bombas (+0–1 depósito), pasillo 0. `id` único, posición SIEMPRE dentro del rectángulo de su sala (auto-validado). Su ESTADO simulado (encendida/rota) es de la Fase 4 ([SIMULATION.md](./SIMULATION.md)).
 
 ```json
@@ -92,7 +93,7 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 
 ```json
 {
-  "versionGenerador": "v3",
+  "versionGenerador": "v4",
   "config": { "...": "la normalizada del último generate" },
   "tiempoSimulado": 0,
   "corriente": false,

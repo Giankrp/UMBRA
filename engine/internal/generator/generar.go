@@ -27,6 +27,7 @@ func GenerarPlano(cfg Config) (Plano, error) {
 
 	salas, huecos := generarGrafo(cfg, sec)
 	cols := derivarColocaciones(salas, huecos, cfg.Deterioro, sec)
+	cols = append(cols, colocarInstalaciones(salas)...)
 	ents := generarEntidades(salas, huecos, sec)
 
 	habs := make([]Habitacion, 0, len(salas))
@@ -244,7 +245,7 @@ func validar(p Plano, huecos []hueco) error {
 		if !ids[c.Habitacion] {
 			return fmt.Errorf("colocación huérfana %s (habitación %q)", c.Modulo, c.Habitacion)
 		}
-		key := fmt.Sprintf("%.2f|%.2f|%.4f", c.Posicion[0], c.Posicion[2], c.Yaw)
+		key := fmt.Sprintf("%.2f|%.2f|%.2f|%.4f", c.Posicion[0], c.Posicion[1], c.Posicion[2], c.Yaw)
 		if posiciones[key] {
 			return fmt.Errorf("doble módulo en la posición %s", key)
 		}
