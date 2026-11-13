@@ -31,7 +31,7 @@ ACERO, PINTADO = 0, 1
 bm = bmesh.new()
 
 # Tramo principal entre caras interiores de brida y cordones de soldadura.
-al.cilindro(bm, (-0.97, 0.0, 0.0), 0.06, 1.94, ACERO, eje="x", segmentos=32)
+al.cilindro(bm, (-0.97, 0.0, 0.0), 0.06, 1.94, PINTADO, eje="x", segmentos=32)
 for x in (-0.97, 0.962):
     al.cilindro(bm, (x, 0.0, 0.0), 0.065, 0.008, ACERO, eje="x", segmentos=32)
 

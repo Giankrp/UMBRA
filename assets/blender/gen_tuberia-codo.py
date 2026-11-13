@@ -32,15 +32,15 @@ ACERO, PINTADO = 0, 1
 bm = bmesh.new()
 
 # Ramas rectas desde cada brida hasta el arranque del arco toroidal de 90°.
-al.cilindro(bm, (-0.27, 0.0, 0.0), 0.06, 0.09, ACERO, eje="x", segmentos=32)
-al.cilindro(bm, (0.0, -0.27, 0.0), 0.06, 0.09, ACERO, eje="y", segmentos=32)
+al.cilindro(bm, (-0.27, 0.0, 0.0), 0.06, 0.09, PINTADO, eje="x", segmentos=32)
+al.cilindro(bm, (0.0, -0.27, 0.0), 0.06, 0.09, PINTADO, eje="y", segmentos=32)
 
 # Codo curvo de 90° (radio de curvatura 0,18 m, centro en (-0,18, -0,18, 0)).
 arco_codo = [
     (-0.18 + 0.18 * math.sin(k * (math.pi / 2) / 6), -0.18 + 0.18 * math.cos(k * (math.pi / 2) / 6), 0.0)
     for k in range(7)
 ]
-al.tubo_curvo(bm, arco_codo, 0.06, ACERO, segmentos=32, por_tramo=4)
+al.tubo_curvo(bm, arco_codo, 0.06, PINTADO, segmentos=32, por_tramo=4)
 
 # Cordones de unión del codo.
 al.cilindro(bm, (-0.185, 0.0, 0.0), 0.065, 0.01, ACERO, eje="x", segmentos=32)

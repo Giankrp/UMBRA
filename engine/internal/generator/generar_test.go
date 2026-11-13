@@ -520,8 +520,9 @@ func TestInstalacionesPorSala(t *testing.T) {
 			luces := map[string]int{}
 			codos := map[string]int{}
 			tramos := map[string]int{}
+			bajantes := map[string]int{}
 			for _, c := range plano.Colocaciones {
-				if c.Modulo != "luz" && c.Modulo != "tuberia-recta" && c.Modulo != "tuberia-codo" {
+				if c.Modulo != "luz" && c.Modulo != "tuberia-recta" && c.Modulo != "tuberia-codo" && c.Modulo != "tuberia-vertical" {
 					continue
 				}
 				b, ok := bbox[c.Habitacion]
@@ -549,6 +550,11 @@ func TestInstalacionesPorSala(t *testing.T) {
 					if c.Posicion[1] != alturaTuberia {
 						t.Fatalf("tramo a y=%v, want %v", c.Posicion[1], alturaTuberia)
 					}
+				case "tuberia-vertical":
+					bajantes[c.Habitacion]++
+					if c.Posicion[1] != largoBajante/2 {
+						t.Fatalf("bajante a y=%v, want %v", c.Posicion[1], largoBajante/2)
+					}
 				}
 			}
 			for id, b := range bbox {
@@ -556,19 +562,19 @@ func TestInstalacionesPorSala(t *testing.T) {
 					t.Fatalf("n=%d semilla=%d: sala %s con %d luces, want 1", n, semilla, id, luces[id])
 				}
 				if tipo[id] == "pasillo" {
-					if codos[id] != 0 || tramos[id] != 0 {
+					if codos[id] != 0 || tramos[id] != 0 || bajantes[id] != 0 {
 						t.Fatalf("n=%d semilla=%d: pasillo %s con tubería", n, semilla, id)
 					}
 					continue
 				}
-				// Salas técnicas: o ambas piezas (si caben) o ninguna.
-				if codos[id] != tramos[id] {
-					t.Fatalf("n=%d semilla=%d: %s codo/tramo descuadrados (%d/%d)",
-						n, semilla, id, codos[id], tramos[id])
+				// Salas técnicas: o el conjunto completo o ninguno (ancho).
+				if codos[id] != tramos[id] || codos[id] != bajantes[id] {
+					t.Fatalf("n=%d semilla=%d: %s codo/tramo/bajante descuadrados (%d/%d/%d)",
+						n, semilla, id, codos[id], tramos[id], bajantes[id])
 				}
-				if len(b) == 4 && b[2] >= margenTuberia+0.3+largoTramo+0.1 {
-					if tipo[id] != "pasillo" && codos[id] != 1 {
-						t.Fatalf("n=%d semilla=%d: %s sin L de tubería", n, semilla, id)
+				if len(b) == 4 && max(b[2], b[3]) >= margenTuberia+0.3+largoTramo+0.1 {
+					if codos[id] != 1 {
+						t.Fatalf("n=%d semilla=%d: %s sin L de tubería + bajante", n, semilla, id)
 					}
 				}
 			}

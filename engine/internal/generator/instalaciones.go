@@ -12,21 +12,24 @@ import "math"
 //   - tuberia-recta: centro del tramo (eje X local); tuberia-codo: centro del
 //     codo con salidas por -X e -Y locales.
 //
-// Reglas v0:
+// Reglas v0.2:
 //   - Una luz por sala, centrada en la bbox y colgada a `alturaLuz` (los
 //     platones quedan a ~3,95 m, bajo el techo de 4 m).
-//   - Una L de tubería (codo en la esquina suroeste + tramo de 2 m por la
-//     pared sur) en salas técnicas: máquinas, bombas, eléctrica, almacén y
-//     genéricas. Nunca en pasillos (son de paso). A `alturaTuberia`, por
-//     encima del vano de puerta (2,2 m) y con margen a la cara interior del
-//     muro (0,2 m de espesor) para no cruzarlo.
+//   - En salas técnicas (máquinas, bombas, eléctrica, almacén y genéricas;
+//     nunca pasillos): una L de tubería a `alturaTuberia` sobre la pared MÁS
+//     LARGA, con codo en la esquina suroeste y tramo de 2 m, más un BAJANTE
+//     vertical de 2,6 m que sube del suelo a la L — así la instalación no
+//     flota. El margen a la línea de muro es 0,17 m: la abrazadera del módulo
+//     llega a la cara interior del muro (0,1 m) y queda sujeta.
 const (
 	alturaLuz     = 3.6
 	alturaTuberia = 2.6
 	// margen desde la línea de muro hasta el EJE de la tubería: media pared
-	// (0,1 m) + radio del tubo (0,09 m) + holgura (0,05 m).
-	margenTuberia = 0.24
+	// (0,1 m) + radio del tubo (0,06 m) + 0,01 m de holgura; la orejeta de la
+	// abrazadera (0,11 m) muerde la cara interior del muro.
+	margenTuberia = 0.17
 	largoTramo    = 2.0
+	largoBajante  = 2.6
 )
 
 func tipoLlevaTuberia(tipo string) bool {
@@ -57,7 +60,12 @@ func colocarInstalaciones(salas []salaColocada) []Colocacion {
 			Yaw:        0,
 		})
 
-		if !tipoLlevaTuberia(s.tipo) || w < margenTuberia+0.3+largoTramo+0.1 {
+		if !tipoLlevaTuberia(s.tipo) {
+			continue
+		}
+		largoNecesario := margenTuberia + 0.3 + largoTramo + 0.1
+		porX := w >= d // la L va por la pared más larga
+		if (porX && w < largoNecesario) || (!porX && d < largoNecesario) {
 			continue
 		}
 		// Codo en la esquina suroeste, con las salidas hacia +X y +Z
@@ -68,14 +76,39 @@ func colocarInstalaciones(salas []salaColocada) []Colocacion {
 			Posicion:   [3]float64{x0 + margenTuberia, alturaTuberia, z0 + margenTuberia},
 			Yaw:        math.Pi,
 		})
-		// Tramo de 2 m por la pared sur, enganchado a la salida +X del codo
-		// (brida del codo en x0+margen+0,3; brida del tramo a ±1 del centro).
-		cols = append(cols, Colocacion{
-			Modulo:     "tuberia-recta",
-			Habitacion: s.id,
-			Posicion:   [3]float64{x0 + margenTuberia + 0.3 + largoTramo/2, alturaTuberia, z0 + margenTuberia},
-			Yaw:        0,
-		})
+		// Bajante vertical en la salida NO usada del codo: del suelo a la L.
+		if porX {
+			cols = append(cols, Colocacion{
+				Modulo:     "tuberia-vertical",
+				Habitacion: s.id,
+				Posicion:   [3]float64{x0 + margenTuberia, largoBajante / 2, z0 + margenTuberia + 0.3},
+				Yaw:        0,
+			})
+		} else {
+			cols = append(cols, Colocacion{
+				Modulo:     "tuberia-vertical",
+				Habitacion: s.id,
+				Posicion:   [3]float64{x0 + margenTuberia + 0.3, largoBajante / 2, z0 + margenTuberia},
+				Yaw:        0,
+			})
+		}
+		// Tramo de 2 m enganchado a la salida +X (pared sur) o +Z (pared oeste):
+		// su brida de arranque coincide con la brida del codo (±1 del centro).
+		if porX {
+			cols = append(cols, Colocacion{
+				Modulo:     "tuberia-recta",
+				Habitacion: s.id,
+				Posicion:   [3]float64{x0 + margenTuberia + 0.3 + largoTramo/2, alturaTuberia, z0 + margenTuberia},
+				Yaw:        0,
+			})
+		} else {
+			cols = append(cols, Colocacion{
+				Modulo:     "tuberia-recta",
+				Habitacion: s.id,
+				Posicion:   [3]float64{x0 + margenTuberia, alturaTuberia, z0 + margenTuberia + 0.3 + largoTramo/2},
+				Yaw:        -math.Pi / 2, // +X local → +Z del mundo
+			})
+		}
 	}
 	return cols
 }

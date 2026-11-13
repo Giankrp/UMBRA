@@ -485,6 +485,10 @@ onMounted(async () => {
       geo.rotateZ(Math.PI / 2);
       return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
     },
+    "tuberia-vertical": () => {
+      const geo = new THREE.CylinderGeometry(0.06, 0.06, 2.6, 12);
+      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
+    },
     "wall-door": () => {
       const perfil = new THREE.Shape();
       perfil.moveTo(-2, 0);
