@@ -8,6 +8,7 @@ package world
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/Giankrp/umbra/engine/internal/events"
 	"github.com/Giankrp/umbra/engine/internal/generator"
@@ -112,4 +113,26 @@ func (m *Mundo) Sala(id string) (*Sala, bool) {
 func (m *Mundo) Maquina(id string) (*Maquina, bool) {
 	e, ok := m.Maquinas[id]
 	return e, ok
+}
+
+// IDsSalas devuelve los IDs de las salas ordenados lexicográficamente. Es el
+// orden canónico que consumen simulación y API: los maps de Go no tienen
+// orden estable y el estado/recuento deben ser deterministas.
+func (m *Mundo) IDsSalas() []string {
+	ids := make([]string, 0, len(m.Salas))
+	for id := range m.Salas {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// IDsMaquinas devuelve los IDs de las máquinas ordenados lexicográficamente.
+func (m *Mundo) IDsMaquinas() []string {
+	ids := make([]string, 0, len(m.Maquinas))
+	for id := range m.Maquinas {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids
 }

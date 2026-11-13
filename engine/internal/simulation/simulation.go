@@ -18,7 +18,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"sort"
 
 	"github.com/Giankrp/umbra/engine/internal/events"
 	"github.com/Giankrp/umbra/engine/internal/world"
@@ -61,7 +60,7 @@ const (
 // SIMULATION.md "Eléctrico"). La expone también la vista de API para que el
 // frontend refleje sin interpretar reglas (ADR-0001).
 func CorrienteDisponible(m *world.Mundo) bool {
-	for _, id := range idsDeMaquinas(m) {
+	for _, id := range m.IDsMaquinas() {
 		e := m.Maquinas[id]
 		if e.Tipo == TipoGenerador && e.Estado == world.EntidadEncendida {
 			return true
@@ -93,7 +92,7 @@ func Avanzar(m *world.Mundo, segundos int64) error {
 	fugas := map[string]int{}
 	drenaje := map[string]int{}
 	corriente := CorrienteDisponible(m)
-	for _, id := range idsDeMaquinas(m) {
+	for _, id := range m.IDsMaquinas() {
 		e := m.Maquinas[id]
 		switch {
 		case e.Tipo == TipoFuga:
@@ -103,7 +102,7 @@ func Avanzar(m *world.Mundo, segundos int64) error {
 		}
 	}
 
-	for _, id := range idsDeSalas(m) {
+	for _, id := range m.IDsSalas() {
 		s := m.Salas[id]
 		antes := s.NivelAgua
 		variacion := (float64(fugas[id])*FugaPorSegundo - float64(drenaje[id])*BombeoPorSegundo) * float64(segundos)
@@ -170,23 +169,4 @@ func Actuar(m *world.Mundo, id, accion string) error {
 	default:
 		return fmt.Errorf("%w: %q", ErrAccionInvalida, accion)
 	}
-}
-
-// helpers de orden determinista
-func idsDeMaquinas(m *world.Mundo) []string {
-	ids := make([]string, 0, len(m.Maquinas))
-	for id := range m.Maquinas {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
-}
-
-func idsDeSalas(m *world.Mundo) []string {
-	ids := make([]string, 0, len(m.Salas))
-	for id := range m.Salas {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	return ids
 }

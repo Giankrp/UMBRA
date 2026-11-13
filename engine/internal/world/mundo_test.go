@@ -135,3 +135,27 @@ func TestBusquedas(t *testing.T) {
 		}
 	}
 }
+
+// Los IDs ordenados son el contrato de determinismo que consumen simulación
+// y API: mismo conjunto de maps, mismo orden en cada llamada.
+func TestIDsOrdenados(t *testing.T) {
+	m, err := Nuevo(planoDePrueba(t, 42))
+	if err != nil {
+		t.Fatal(err)
+	}
+	salas := m.IDsSalas()
+	maquinas := m.IDsMaquinas()
+	if len(salas) == 0 || len(maquinas) == 0 {
+		t.Fatal("mundo sin salas o máquinas")
+	}
+	for i := 1; i < len(salas); i++ {
+		if salas[i-1] >= salas[i] {
+			t.Fatalf("salas desordenadas: %v", salas)
+		}
+	}
+	for i := 1; i < len(maquinas); i++ {
+		if maquinas[i-1] >= maquinas[i] {
+			t.Fatalf("máquinas desordenadas: %v", maquinas)
+		}
+	}
+}
