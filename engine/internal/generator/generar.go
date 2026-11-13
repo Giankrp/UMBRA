@@ -35,8 +35,10 @@ func GenerarPlano(cfg Config) (Plano, error) {
 		habs = append(habs, Habitacion{
 			ID:   s.id,
 			Tipo: s.tipo,
-			BBox: [4]float64{float64(s.rect.x) * reticula, float64(s.rect.z) * reticula,
-				float64(s.rect.w) * reticula, float64(s.rect.d) * reticula},
+			BBox: [4]float64{
+				float64(s.rect.x) * reticula, float64(s.rect.z) * reticula,
+				float64(s.rect.w) * reticula, float64(s.rect.d) * reticula,
+			},
 		})
 	}
 
@@ -194,8 +196,10 @@ func derivarColocaciones(salas []salaColocada, huecos []hueco, deterioro float64
 
 		// postes SO, SE, NO, NE — solo si el cuadrado exterior queda libre
 		for _, v := range [][2]float64{
-			{x0 - desplaz, z0 - desplaz}, {x1 + desplaz, z0 - desplaz},
-			{x0 - desplaz, z1 + desplaz}, {x1 + desplaz, z1 + desplaz},
+			{x0 - desplaz, z0 - desplaz},
+			{x1 + desplaz, z0 - desplaz},
+			{x0 - desplaz, z1 + desplaz},
+			{x1 + desplaz, z1 + desplaz},
 		} {
 			if dentroDeAlguna(v[0], v[1]) || chocaConLosa(v[0], v[1]) {
 				continue

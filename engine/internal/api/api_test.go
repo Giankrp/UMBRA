@@ -22,7 +22,7 @@ func TestSalud(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET /api/health: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("estado HTTP: got %d, want 200", resp.StatusCode)
@@ -48,7 +48,7 @@ func TestSaludRechazaMetodosDistintosDeGET(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST /api/health: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("estado HTTP: got %d, want 405", resp.StatusCode)
@@ -66,7 +66,7 @@ func TestGenerarPlano(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST /api/world/generate: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		cuerpo, _ := io.ReadAll(resp.Body)
@@ -141,7 +141,7 @@ func postGenerar(t *testing.T, url, cuerpo string) generator.Plano {
 	if err != nil {
 		t.Fatalf("POST: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("estado HTTP: got %d, want 200", resp.StatusCode)
 	}
@@ -161,7 +161,7 @@ func TestGenerarRechazaConfigInvalidaConCampo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("estado HTTP: got %d, want 400", resp.StatusCode)
@@ -199,7 +199,7 @@ func TestGenerarRechazaCuerpoRotoYCamposDesconocidos(t *testing.T) {
 			if err != nil {
 				t.Fatalf("POST: %v", err)
 			}
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 
 			if resp.StatusCode != http.StatusBadRequest {
 				t.Fatalf("estado HTTP: got %d, want 400", resp.StatusCode)
@@ -223,7 +223,7 @@ func TestGenerarRechazaGet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET /api/world/generate: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Errorf("estado HTTP: got %d, want 405", resp.StatusCode)
@@ -240,7 +240,7 @@ func TestGetWorldSinMundo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET /api/world: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("estado HTTP: got %d, want 404", resp.StatusCode)
@@ -264,7 +264,7 @@ func TestGenerarLuegoGetCoherente(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET /api/world: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("estado HTTP: got %d, want 200", resp.StatusCode)
 	}
@@ -329,7 +329,7 @@ func TestGeneratesConcurrentesNoCorrompen(t *testing.T) {
 				estados <- nil
 				return
 			}
-			defer resp.Body.Close()
+			defer func() { _ = resp.Body.Close() }()
 			code := resp.StatusCode
 			estados <- &code
 		}(i)
@@ -363,7 +363,7 @@ func getMundo(t *testing.T, url string) respuestaMundo {
 	if err != nil {
 		t.Fatalf("GET /api/world: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var mundo respuestaMundo
 	if err := json.NewDecoder(resp.Body).Decode(&mundo); err != nil {
 		t.Fatalf("decodificando el mundo: %v", err)
@@ -379,7 +379,7 @@ func post(t *testing.T, url, cuerpo string) (int, map[string]any) {
 	if err != nil {
 		t.Fatalf("POST %s: %v", url, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	var v map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&v)
 	return resp.StatusCode, v

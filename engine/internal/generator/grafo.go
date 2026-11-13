@@ -1,5 +1,7 @@
 package generator
 
+import "strconv"
+
 // Grafo y colocación (pipeline pasos 1–4 de docs/PROCEDURAL-GENERATION.md).
 //
 // Modelo: cada habitación es un rectángulo de celdas enteras de la retícula
@@ -130,7 +132,7 @@ func generarGrafo(cfg Config, sec *Secuencia) ([]salaColocada, []hueco) {
 		if perfilExigeMaquina(tipo) {
 			w, d = max(w, 2), max(d, 2)
 		}
-		s := salaColocada{id: "h" + itoa(i+1), tipo: tipo}
+		s := salaColocada{id: "h" + strconv.Itoa(i+1), tipo: tipo}
 
 		if i == 0 {
 			s.rect = rectArea{x: 0, z: 0, w: w, d: d}
@@ -264,19 +266,4 @@ func anexar(colocadas []salaColocada, puertasDe []int, w, d int, sec *Secuencia)
 	}
 	elegido := cands[sec.EnteroEntre(0, len(cands)-1)]
 	return elegido.rect, elegido.padre
-}
-
-// itoa mínimo para IDs ("h12") sin traer strconv aquí.
-func itoa(n int) string {
-	if n == 0 {
-		return "0"
-	}
-	var b [8]byte
-	i := len(b)
-	for n > 0 {
-		i--
-		b[i] = byte('0' + n%10)
-		n /= 10
-	}
-	return string(b[i:])
 }

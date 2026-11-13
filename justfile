@@ -14,11 +14,12 @@ default:
 engine-fmt:
 	gofmt -w .
 
-# engine-lint — formato verificado + go vet (falla si hay algo sin formatear).
+# engine-lint — formato verificado (gofumpt), go vet y golangci-lint.
 [working-directory: 'engine']
 engine-lint:
-	test -z "$(gofmt -l .)" || { echo 'gofmt pendiente en:'; gofmt -l .; exit 1; }
+	test -z "$(gofumpt -l .)" || { echo 'gofumpt pendiente en:'; gofumpt -l .; exit 1; }
 	go vet ./...
+	golangci-lint run ./...
 
 # engine-test — tests unitarios del motor.
 [working-directory: 'engine']

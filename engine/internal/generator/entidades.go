@@ -1,5 +1,7 @@
 package generator
 
+import "strconv"
+
 // Entidades del plano (pipeline paso 6 de docs/PROCEDURAL-GENERATION.md, en
 // su versión de COLOCACIÓN: quién vive en cada sala y dónde, aún sin estado
 // simulado — eso es la Fase 4).
@@ -118,7 +120,7 @@ func colocarFugaEn(
 ) bool {
 	for _, g := range celdasLibresDe(s, huecos, ocupadas) {
 		*ents = append(*ents, Entidad{
-			ID:         "e" + itoa(*n+1),
+			ID:         "e" + strconv.Itoa(*n+1),
 			Tipo:       "fuga",
 			Habitacion: s.id,
 			Posicion:   [3]float64{(float64(g[0]) + 0.5) * reticula, 0, (float64(g[1]) + 0.5) * reticula},
@@ -263,14 +265,8 @@ func garantizarFugaEnDrenables(
 		porSala, total := contarFugas()
 		accion := false
 		for _, s := range salas {
-			if esSalaDeBombas(s.tipo) {
-			}
 			if !pumpSala[s.id] || transplantes[s.id] || porSala[s.id] > 0 {
 				continue
-			}
-			for _, e := range *ents {
-				if e.Habitacion == s.id {
-				}
 			}
 			// 1) libre propia
 			if colocarFugaEn(ents, s, huecos, ocupadas, n) {
@@ -383,7 +379,7 @@ func generarEntidades(salas []salaColocada, huecos []hueco, sec *Secuencia) []En
 				ocupadas[[2]int{c.cx, c.cz}] = true
 				n++
 				ents = append(ents, Entidad{
-					ID:         "e" + itoa(n),
+					ID:         "e" + strconv.Itoa(n),
 					Tipo:       p.tipo,
 					Habitacion: s.id,
 					Posicion:   [3]float64{(float64(c.cx) + 0.5) * reticula, 0, (float64(c.cz) + 0.5) * reticula},
