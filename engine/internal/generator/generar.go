@@ -27,8 +27,8 @@ func GenerarPlano(cfg Config) (Plano, error) {
 
 	salas, huecos := generarGrafo(cfg, sec)
 	cols := derivarColocaciones(salas, huecos, cfg.Deterioro, sec)
-	cols = append(cols, colocarInstalaciones(salas)...)
 	ents := generarEntidades(salas, huecos, sec)
+	cols = append(cols, colocarInstalaciones(salas, ents)...)
 
 	habs := make([]Habitacion, 0, len(salas))
 	for _, s := range salas {

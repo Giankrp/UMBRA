@@ -480,6 +480,11 @@ onMounted(async () => {
       const geo = new THREE.BoxGeometry(0.4, 0.12, 0.4);
       return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
     },
+    "tuberia-codo-vertical": () => {
+      const geo = new THREE.BoxGeometry(0.39, 0.39, 0.18);
+      geo.translate(0.195, -0.105, 0); // pivote en la esquina de ejes del GLB
+      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x2f5d78 }));
+    },
     "tuberia-recta": () => {
       const geo = new THREE.CylinderGeometry(0.06, 0.06, 2.0, 12);
       geo.rotateZ(Math.PI / 2);

@@ -24,7 +24,7 @@ blend, glb = args
 
 al.escena_nueva()
 acero = al.material_pbr("metal-plate", "4e545c", rugosidad=0.55, metalico=0.85)
-pintado = al.material_pbr("painted-steel", "6f9aaa", rugosidad=0.55, metalico=0.0)
+pintado = al.material_pbr("painted-steel", "2f5d78", rugosidad=0.55, metalico=0.0)
 
 ACERO, PINTADO = 0, 1
 

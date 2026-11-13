@@ -41,7 +41,7 @@ Generación y verificación headless (vía canónica, [ADR-0003](./decisions/000
 
 Acabados comunes (en `asset_lib`): `acabar()` aplica chaflán de aristas + sombreado suave por ángulo (el "anti-juguete"); `hornear_ao()` hornea oclusión ambiental en `COLOR_0`; `tubo_curvo()` genera mangueras/cables con catenaria (Catmull-Rom); `placa_calco()` monta calcos desde el atlas embebido (`decal-label`). Las verificaciones siguen siendo las mismas (bbox/UVs/materiales) — el acabado no altera la envolvente del contrato.
 
-Colocación automática (generador v5): una `luz` por sala colgada a 3,6 m y, en salas técnicas, una L de tubería (`tuberia-codo` + `tuberia-recta` por la pared más larga) con **bajante vertical** (`tuberia-vertical`, 2,6 m) del suelo a la L — nunca en pasillos. El visor carga estos módulos por nombre como cualquier colocación y tiene primitivas de respaldo.
+Colocación automática (generador v6): una `luz` por sala colgada a 3,6 m y tubería contextual SOLO en salas con bomba o generador, en la esquina más cercana a la máquina: `tuberia-vertical` (bajante 2,6 m) → `tuberia-codo-vertical` (giro vertical→horizontal con bridas conectadas) → `tuberia-recta` de 2 m. Sin ramales muertos; nunca en pasillos. El visor carga estos módulos por nombre y tiene primitivas de respaldo.
 
 **Regla dura:** un modelo no se considera integrado hasta que se haya probado dentro de la aplicación real ([AGENTS.md](../AGENTS.md) §10).
 

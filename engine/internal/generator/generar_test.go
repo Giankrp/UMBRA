@@ -496,12 +496,12 @@ func TestEntidadesNuncaFrenteAPuerta(t *testing.T) {
 	}
 }
 
-// Fase 6: las instalaciones de servicio (luz/tubería) se colocan de forma
-// determinista y sin salirse de la sala. Una luz por sala; L de tubería solo
-// en salas técnicas (nunca pasillos); alturas fijas de las reglas v0.
+// Fase 6 (v6): instalación contextual — tubería SOLO en salas con bomba o
+// generador, en la esquina más cercana a esa máquina y sin ramales muertos
+// (bajante → codo vertical→horizontal → tramo). Una luz por sala, siempre.
 func TestInstalacionesPorSala(t *testing.T) {
 	for n := 1; n <= 8; n++ {
-		for semilla := range 30 {
+		for semilla := range 40 {
 			cfg := configBase(t)
 			cfg.NumHabitaciones = n
 			cfg.TamanioHabitaciones = tamanioMedio
@@ -512,17 +512,27 @@ func TestInstalacionesPorSala(t *testing.T) {
 				t.Fatalf("n=%d semilla=%d: %v", n, semilla, err)
 			}
 			bbox := map[string][4]float64{}
-			tipo := map[string]string{}
 			for _, h := range plano.Habitaciones {
 				bbox[h.ID] = h.BBox
-				tipo[h.ID] = h.Tipo
 			}
+			maquina := map[string]Entidad{}
+			for _, e := range plano.Entidades {
+				if e.Tipo != "bomba" && e.Tipo != "generador" {
+					continue
+				}
+				if _, ok := maquina[e.Habitacion]; !ok {
+					maquina[e.Habitacion] = e
+				}
+			}
+
 			luces := map[string]int{}
 			codos := map[string]int{}
 			tramos := map[string]int{}
 			bajantes := map[string]int{}
+			codoPos := map[string][3]float64{}
 			for _, c := range plano.Colocaciones {
-				if c.Modulo != "luz" && c.Modulo != "tuberia-recta" && c.Modulo != "tuberia-codo" && c.Modulo != "tuberia-vertical" {
+				if c.Modulo != "luz" && c.Modulo != "tuberia-codo-vertical" &&
+					c.Modulo != "tuberia-recta" && c.Modulo != "tuberia-vertical" {
 					continue
 				}
 				b, ok := bbox[c.Habitacion]
@@ -531,8 +541,7 @@ func TestInstalacionesPorSala(t *testing.T) {
 				}
 				x, z := c.Posicion[0], c.Posicion[2]
 				if x < b[0] || x > b[0]+b[2] || z < b[1] || z > b[1]+b[3] {
-					t.Fatalf("n=%d semilla=%d: %s fuera de %s (%v ∉ %v)",
-						n, semilla, c.Modulo, c.Habitacion, c.Posicion, b)
+					t.Fatalf("n=%d semilla=%d: %s fuera de %s", n, semilla, c.Modulo, c.Habitacion)
 				}
 				switch c.Modulo {
 				case "luz":
@@ -540,8 +549,9 @@ func TestInstalacionesPorSala(t *testing.T) {
 					if c.Posicion[1] != alturaLuz {
 						t.Fatalf("luz a y=%v, want %v", c.Posicion[1], alturaLuz)
 					}
-				case "tuberia-codo":
+				case "tuberia-codo-vertical":
 					codos[c.Habitacion]++
+					codoPos[c.Habitacion] = c.Posicion
 					if c.Posicion[1] != alturaTuberia {
 						t.Fatalf("codo a y=%v, want %v", c.Posicion[1], alturaTuberia)
 					}
@@ -552,30 +562,45 @@ func TestInstalacionesPorSala(t *testing.T) {
 					}
 				case "tuberia-vertical":
 					bajantes[c.Habitacion]++
-					if c.Posicion[1] != largoBajante/2 {
-						t.Fatalf("bajante a y=%v, want %v", c.Posicion[1], largoBajante/2)
+					if c.Posicion[1] != alturaBajante {
+						t.Fatalf("bajante a y=%v, want %v", c.Posicion[1], alturaBajante)
 					}
 				}
 			}
+
 			for id, b := range bbox {
 				if luces[id] != 1 {
 					t.Fatalf("n=%d semilla=%d: sala %s con %d luces, want 1", n, semilla, id, luces[id])
 				}
-				if tipo[id] == "pasillo" {
-					if codos[id] != 0 || tramos[id] != 0 || bajantes[id] != 0 {
-						t.Fatalf("n=%d semilla=%d: pasillo %s con tubería", n, semilla, id)
+				m, tieneMaquina := maquina[id]
+				if !tieneMaquina {
+					if codos[id]+tramos[id]+bajantes[id] != 0 {
+						t.Fatalf("n=%d semilla=%d: sala %s sin máquina con tubería", n, semilla, id)
 					}
 					continue
 				}
-				// Salas técnicas: o el conjunto completo o ninguno (ancho).
-				if codos[id] != tramos[id] || codos[id] != bajantes[id] {
-					t.Fatalf("n=%d semilla=%d: %s codo/tramo/bajante descuadrados (%d/%d/%d)",
+				if codos[id] != 1 || tramos[id] != 1 || bajantes[id] != 1 {
+					t.Fatalf("n=%d semilla=%d: %s incompleta (%d/%d/%d)",
 						n, semilla, id, codos[id], tramos[id], bajantes[id])
 				}
-				if len(b) == 4 && max(b[2], b[3]) >= margenTuberia+0.3+largoTramo+0.1 {
-					if codos[id] != 1 {
-						t.Fatalf("n=%d semilla=%d: %s sin L de tubería + bajante", n, semilla, id)
+				// La esquina elegida debe ser la más cercana a la máquina.
+				x0, z0, w, d := b[0], b[1], b[2], b[3]
+				esquinas := [][2]float64{
+					{x0 + margenTuberia, z0 + margenTuberia},
+					{x0 + w - margenTuberia, z0 + margenTuberia},
+					{x0 + margenTuberia, z0 + d - margenTuberia},
+					{x0 + w - margenTuberia, z0 + d - margenTuberia},
+				}
+				mejor, mejorDist := 0, math.Inf(1)
+				for i, e := range esquinas {
+					dx, dz := m.Posicion[0]-e[0], m.Posicion[2]-e[1]
+					if dist := dx*dx + dz*dz; dist < mejorDist {
+						mejor, mejorDist = i, dist
 					}
+				}
+				if codoPos[id][0] != esquinas[mejor][0] || codoPos[id][2] != esquinas[mejor][1] {
+					t.Fatalf("n=%d semilla=%d: %s codo en %v, esquina esperada %v",
+						n, semilla, id, codoPos[id], esquinas[mejor])
 				}
 			}
 		}
