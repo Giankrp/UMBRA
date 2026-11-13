@@ -1,12 +1,11 @@
-"""Librería compartida de los generadores de assets de UMBRA (Blender headless).
+"""Utilidades compartidas de autoría, exportación y verificación de assets.
 
 Contrato normativo: docs/decisions/0003-asset-conventions.md (ADR-0003) —
 1 unidad = 1 m, `.glb` en Y-Up, pivotes consistentes, nombres kebab-case.
-Estrategia de autoría: docs/decisions/0004-script-generated-assets.md (ADR-0004).
-
-Flujo por asset: cada `gen_*.py` construye su escena, guarda el `.blend` y
-llama a `exportar()` + `verificar()`; `export_glb.py` reutiliza esta librería
-para `.blend` editados a mano en la GUI.
+Autoría: docs/decisions/0007-blend-fuente-de-verdad-assets.md (ADR-0007) —
+el `.blend` es la fuente de verdad; el `.glb` se exporta con `export_glb.py`
+y se comprueba contra `asset-contracts.json`. Los antiguos `gen_*.py` viven
+en `legacy/` como referencia histórica y no forman parte del flujo.
 """
 import json
 import math
@@ -21,7 +20,7 @@ TOL = 1e-4
 
 
 def fallo(mensaje):
-    """Aborta el generador con código de salida 1."""
+    """Aborta el proceso con código de salida 1."""
     print(f"FALLO: {mensaje}")
     raise SystemExit(1)
 
@@ -32,7 +31,7 @@ def args_headless():
 
 
 def import_de_la_libreria():
-    """Bloque estándar para importar esta librería desde un `gen_*.py` vecino."""
+    """Bloque estándar para importar esta librería desde un script vecino."""
     try:
         aqui = os.path.dirname(os.path.abspath(__file__))
     except NameError:  # __file__ puede faltar según cómo Blender ejecute el script
@@ -419,14 +418,24 @@ def exportar(ruta_glb):
     print(f"OK: .glb exportado en {ruta_glb}")
 
 
-def verificar(ruta_glb, dims=None, objetos=None, materiales=None, z_min=None, z_max=None):
+def verificar(
+    ruta_glb,
+    dims=None,
+    objetos=None,
+    materiales=None,
+    z_min=None,
+    z_max=None,
+    atributos=("TEXCOORD_0",),
+):
     """Re-importa el `.glb` en una escena vacía y comprueba los invariantes de ADR-0003.
 
     `dims` son las medidas (x, y, z) esperadas en metros en espacio Z-Up de
     Blender; `objetos` y `materiales`, los nombres exactos kebab-case; y
     `z_min`/`z_max` la cota del pivote (base en 0 para lo que apoya en el
-    suelo; cara superior en 0 para suelos). Lo no pasado no se comprueba,
-    salvo la escala == 1, que siempre se verifica.
+    suelo; cara superior en 0 para suelos). `atributos` son los atributos
+    glTF que deben existir en todas las primitivas (TEXCOORD_0 siempre; los
+    assets de escena exigen además COLOR_0 para el AO horneado). Lo no pasado
+    no se comprueba, salvo la escala == 1, que siempre se verifica.
     """
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.abspath(ruta_glb))
@@ -462,19 +471,20 @@ def verificar(ruta_glb, dims=None, objetos=None, materiales=None, z_min=None, z_
     cotas = f"z ∈ [{mins[2]:.4f}, {maxs[2]:.4f}]"
     bbox = "×".join(f"{d:.4f}" for d in medidas)
 
-    # TEXCOORD_0 en TODAS las primitivas: sin UVs el material texturizado del
-    # visor muestrearía un único texel (superficie plana aunque todo lo demás
-    # pase) — verificación de ADR-0003 sobre el JSON interno del GLB.
+    # Atributos obligatorios en TODAS las primitivas: sin TEXCOORD_0 el
+    # material texturizado muestrea un único texel; sin COLOR_0 se pierde el
+    # AO horneado — verificación de ADR-0003 sobre el JSON interno del GLB.
     with open(os.path.abspath(ruta_glb), "rb") as fichero:
         bytes_glb = fichero.read()
     longitud_json = int.from_bytes(bytes_glb[12:16], "little")
     json_gltf = json.loads(bytes_glb[20:20 + longitud_json])
     for indice_malla, malla in enumerate(json_gltf.get("meshes", [])):
         for indice_primitiva, primitiva in enumerate(malla.get("primitives", [])):
-            if "TEXCOORD_0" not in primitiva.get("attributes", {}):
-                fallo(
-                    f"{ruta_glb}: primitiva {indice_malla}.{indice_primitiva} "
-                    "sin TEXCOORD_0 (UVs métricas ausentes)"
-                )
+            for atributo in atributos:
+                if atributo not in primitiva.get("attributes", {}):
+                    fallo(
+                        f"{ruta_glb}: primitiva {indice_malla}.{indice_primitiva} "
+                        f"sin {atributo}"
+                    )
 
     print(f"OK: verificación superada — {ruta_glb}: bbox {bbox} m, {cotas}")

@@ -44,7 +44,9 @@ El catálogo creció sin cambiar el patrón (todo CC0, por nombre):
 
 | Set | Origen | Uso |
 |---|---|---|
-| `concrete-rough` | Poly Haven (existente) | suelos, muros, plintos |
+| `concrete-rough` | Poly Haven `concrete_layers_02` | suelos, muros, plintos (encofrado, juntas y desconchones) |
+| `steel-frame` | ambientCG `Metal029` | marcos de puerta y acero estructural oscuro |
+| `safety-yellow` | ambientCG `PaintedMetal001` | guardas y chapa amarilla desgastada |
 | `steel-rough` | Poly Haven `rusty_metal` | **solo acentos oxidados**: escape, fuga reventada |
 | `metal-plate` | ambientCG Metal009 | acero estructural: carcasas, bridas, bastidores, depósitos |
 | `painted-steel` | ambientCG PaintedMetal012 | chapa pintada desgastada (desconchones + óxido) |

@@ -10,7 +10,7 @@ El catálogo modular (Blender → `.glb` → Three.js) es consumido por tres lad
 
 **Unidad:** 1 unidad = 1 metro; cualquier asset se autoriza a escala real en los system métricos de Blender.
 
-**Ejes:** autoría natural en Blender (+Z arriba); el `.glb` se entrega en **Y-Up**. La vía canónica de exportación es **headless por script** (`bpy.ops.export_scene.gltf` con `export_format='GLB'` y `export_yup=True` explícito) — la casilla manual del GUI no depende de memoria humana. Exportar a mano desde el GUI es **fallback permitido**, pero el `.glb` resultante debe pasar el mismo verificador automático que la ruta por script.
+**Ejes:** autoría natural en Blender (+Z arriba); el `.glb` se entrega en **Y-Up**. La edición del `.blend` puede ser GUI/MCP, pero la vía canónica de exportación es **headless por script** (`assets/blender/export_glb.py`, con `export_format='GLB'` y `export_yup=True` explícito) — la casilla manual del GUI no depende de memoria humana. Exportar a mano desde el GUI es **fallback permitido**, pero el `.glb` resultante debe pasar el mismo verificador automático (`assets-verify`).
 
 **Pivotes (origin de cada `.glb`), por tipo:**
 
@@ -30,7 +30,7 @@ aplica a **escala física real y coherente entre módulos**. La verificación
 automática rechaza cualquier `.glb` sin UVs (sin ellas el navegador muestrearía
 un único texel y las superficies se verían planas).
 
-**Nombres:** `kebab-case` estables entre versiones (`test-cube`, `wall-straight`, `wall-door`); materiales igual (`concrete-rough`); los nombres viajan dentro del `.glb` y habilitan el mapeo entidad↔modelo y el scan por script.
+**Nombres:** `kebab-case` estables entre versiones (`test-cube`, `wall-straight`, `wall-door`); materiales igual (`concrete-rough`); los nombres viajan dentro del `.glb` y habilitan el mapeo entidad↔modelo y el verificador de assets.
 
 **Dimensiones base del catálogo (MVP):**
 
@@ -61,5 +61,5 @@ un único texel y las superficies se verían planas).
 ## Consecuencias
 
 - Colocación en el generador: solo posición + rotación yaw — cero offsets ni escalas por pieza.
-- La convención se vuelve test: `bounding_box(test-cube) == 1 m` corre dentro del flujo de integración (Fase 2).
+- La convención se vuelve test: `bounding_box(test-cube) == 1 m` corre en `just assets-verify` (y ya corría en el flujo de integración de la Fase 2).
 - Las dimensiones base son estables entre versiones del catálogo; cambiarlas exige revisar todos los assets y regenerar escenas (por eso se deciden al inicio, no a mitad de camino).

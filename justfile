@@ -74,24 +74,49 @@ check: engine-lint engine-test web-lint web-fmt-check
 
 # ---- Assets (Blender → GLB) ----
 
-# assets-build [nombre] — genera los assets con Blender headless (o solo uno:
-# p. ej. `just assets-build test-cube`): construye el .blend, exporta y verifica
-# el .glb (ADR-0003) y lo entrega a web/public/models/.
-assets-build name="all":
+# assets-export [nombre|all] — exporta cada .blend a .glb, lo valida contra
+# asset-contracts.json (ADR-0003/ADR-0007) y lo entrega a web/public/models/.
+assets-export name="all":
 	#!/usr/bin/env bash
 	set -euo pipefail
 	# La selección usa interpolación de just ({{ name }}), NO argumentos
 	# posicionales: las recetas con shebang de esta versión de just no
 	# entregan los parámetros como $1 al script.
 	name="{{ name }}"
+	if [[ "$name" != "all" && ! -f "assets/blender/${name}.blend" ]]; then
+		echo "no existe assets/blender/${name}.blend" >&2
+		exit 1
+	fi
 	mkdir -p assets/models web/public/models
-	for gen in assets/blender/gen_*.py; do
-		asset="$(basename "$gen" .py)"
-		asset="${asset#gen_}"
+	for blend in assets/blender/*.blend; do
+		asset="$(basename "$blend" .blend)"
 		if [[ "$name" != "all" && "$asset" != "$name" ]]; then
 			continue
 		fi
 		echo "==> ${asset}"
-		blender --background --python "$gen" -- "assets/blender/${asset}.blend" "assets/models/${asset}.glb"
+		blender --background "$blend" --python assets/blender/export_glb.py -- "assets/models/${asset}.glb"
 		cp "assets/models/${asset}.glb" "web/public/models/${asset}.glb"
+	done
+
+# assets-verify [nombre|all] — comprueba los .glb contra el contrato, sin exportar.
+assets-verify name="all":
+	blender --background --python assets/blender/verify_assets.py -- {{ name }}
+
+# assets-bake-ao [nombre|all] — re-hornea AO en COLOR_0 de los .blend editados
+# fuera del pipeline (GUI/MCP) y guarda el .blend; después hay que exportar.
+assets-bake-ao name="all":
+	#!/usr/bin/env bash
+	set -euo pipefail
+	name="{{ name }}"
+	if [[ "$name" != "all" && ! -f "assets/blender/${name}.blend" ]]; then
+		echo "no existe assets/blender/${name}.blend" >&2
+		exit 1
+	fi
+	for blend in assets/blender/*.blend; do
+		asset="$(basename "$blend" .blend)"
+		if [[ "$name" != "all" && "$asset" != "$name" ]]; then
+			continue
+		fi
+		echo "==> ${asset}"
+		blender --background "$blend" --python assets/blender/bake_ao.py
 	done

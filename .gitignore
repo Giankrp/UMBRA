@@ -1,5 +1,9 @@
 # Dependencias
+node_modules/
 web/node_modules/
+
+# Producción de vídeo local
+video/
 
 # Build de Nuxt
 web/.nuxt/

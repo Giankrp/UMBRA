@@ -1,6 +1,10 @@
 # ADR-0004 — Autoría de assets: generadores paramétricos por script
 
-**Estado:** Aceptada (2026-10-27)
+**Estado:** Sustituida por [ADR-0007](./0007-blend-fuente-de-verdad-assets.md) (2026-11-13).
+
+> **Nota histórica:** el pipeline descrito aquí quedó retirado. Desde ADR-0007
+> el `.blend` es la fuente de verdad y los `gen_*.py` están archivados en
+> `assets/blender/legacy/`.
 
 ## Contexto
 

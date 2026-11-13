@@ -355,17 +355,53 @@ onMounted(async () => {
           roughnessMap: placaRugosidad,
         }),
     );
-    // El marco metálico de `wall-door` (`steel-frame`, ADR-0003) reutiliza las
-    // texturas de placa de acero ya cargadas en memoria (0 bytes adicionales).
+    // El marco metálico de `wall-door` (`steel-frame`, ADR-0003) y las guardas
+    // amarillas (`safety-yellow`) cargan sus sets CC0 compartidos una sola vez.
+    const [marco, marcoNormal, marcoRugosidad] = await Promise.all([
+      cargadorTexturas.loadAsync("/textures/steel-frame/albedo.jpg"),
+      cargadorTexturas.loadAsync("/textures/steel-frame/normal.jpg"),
+      cargadorTexturas.loadAsync("/textures/steel-frame/roughness.jpg"),
+    ]);
+    texturas.push(marco, marcoNormal, marcoRugosidad);
+    for (const textura of [marco, marcoNormal, marcoRugosidad]) {
+      textura.wrapS = THREE.RepeatWrapping;
+      textura.wrapT = THREE.RepeatWrapping;
+      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    marco.colorSpace = THREE.SRGBColorSpace;
     materialesPorNombre.set(
       "steel-frame",
       () =>
         new THREE.MeshStandardMaterial({
-          map: placa,
+          map: marco,
           metalness: 0.85,
-          normalMap: placaNormal,
+          normalMap: marcoNormal,
           roughness: 1.0,
-          roughnessMap: placaRugosidad,
+          roughnessMap: marcoRugosidad,
+        }),
+    );
+
+    const [amarillo, amarilloNormal, amarilloRugosidad] = await Promise.all([
+      cargadorTexturas.loadAsync("/textures/safety-yellow/albedo.jpg"),
+      cargadorTexturas.loadAsync("/textures/safety-yellow/normal.jpg"),
+      cargadorTexturas.loadAsync("/textures/safety-yellow/roughness.jpg"),
+    ]);
+    texturas.push(amarillo, amarilloNormal, amarilloRugosidad);
+    for (const textura of [amarillo, amarilloNormal, amarilloRugosidad]) {
+      textura.wrapS = THREE.RepeatWrapping;
+      textura.wrapT = THREE.RepeatWrapping;
+      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    }
+    amarillo.colorSpace = THREE.SRGBColorSpace;
+    materialesPorNombre.set(
+      "safety-yellow",
+      () =>
+        new THREE.MeshStandardMaterial({
+          map: amarillo,
+          metalness: 0.1,
+          normalMap: amarilloNormal,
+          roughness: 1.0,
+          roughnessMap: amarilloRugosidad,
         }),
     );
 
@@ -553,6 +589,29 @@ onMounted(async () => {
   };
 
   const cargador = new GLTFLoader();
+  const plantillasGLB = new Map<string, Promise<Tres.Group>>();
+  const geometriasPlantilla = new Set<Tres.BufferGeometry>();
+  const clonarPlantilla = async (url: string): Promise<Tres.Group> => {
+    let promesa = plantillasGLB.get(url);
+    if (!promesa) {
+      promesa = cargador.loadAsync(url).then((gltf) => {
+        gltf.scene.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) geometriasPlantilla.add(obj.geometry);
+        });
+        return gltf.scene;
+      });
+      plantillasGLB.set(url, promesa);
+    }
+    const base = await promesa;
+    const clon = base.clone(true);
+    clon.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      obj.material = Array.isArray(obj.material)
+        ? obj.material.map((m: Tres.Material) => m.clone())
+        : obj.material.clone();
+    });
+    return clon;
+  };
   let generacion = 0; // invalida cargas obsoletas si el usuario regenera rápido
   let grupoPlano: Tres.Group | null = null;
   let cronos: number[] = []; // timeouts del modo construir pendientes
@@ -572,11 +631,12 @@ onMounted(async () => {
   const ALTURA_MAX_AGUA = 3.5; // deja rechufo bajo el techo de 4 m
 
   const liberarGrupo = (grupo: Tres.Group) => {
-    // Geometrías y materiales de instancia sí; las texturas NO (compartidas,
-    // se liberan al desmontar el visor).
+    // Materiales de instancia sí; las geometrías de plantilla y texturas NO
+    // (compartidas entre salas y regeneraciones; se liberan al desmontar).
+    // Las geometrías dinámicas (agua, primitivas de respaldo) sí se liberan.
     grupo.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
+        if (!geometriasPlantilla.has(obj.geometry)) obj.geometry.dispose();
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         mats.forEach((m) => m.dispose());
       }
@@ -683,14 +743,14 @@ onMounted(async () => {
             grupo.add(raiz);
           };
           try {
-            const gltf = await cargador.loadAsync(`/models/${col.modulo}.glb`);
-            gltf.scene.traverse((obj) => {
+            const escena = await clonarPlantilla(`/models/${col.modulo}.glb`);
+            escena.traverse((obj) => {
               if (!(obj instanceof THREE.Mesh)) return;
               obj.material = Array.isArray(obj.material)
                 ? obj.material.map((m) => reemplazar(m, col.tinte))
                 : reemplazar(obj.material, col.tinte);
             });
-            colocar(gltf.scene);
+            colocar(escena);
           } catch {
             const fabricaPrimitiva = primitivas[col.modulo as keyof typeof primitivas];
             if (!fabricaPrimitiva) {
@@ -706,14 +766,14 @@ onMounted(async () => {
       // si el módulo no está todavía, caja placeholder pivada a la base.
       const cargarEntidad = async (ent: EntidadPlano): Promise<Tres.Object3D> => {
         try {
-          const gltf = await cargador.loadAsync(`/models/${ent.tipo}.glb`);
-          gltf.scene.traverse((obj) => {
+          const escena = await clonarPlantilla(`/models/${ent.tipo}.glb`);
+          escena.traverse((obj) => {
             if (!(obj instanceof THREE.Mesh)) return;
             obj.material = Array.isArray(obj.material)
               ? obj.material.map((m) => reemplazar(m))
               : reemplazar(obj.material);
           });
-          return gltf.scene;
+          return escena;
         } catch {
           const caja = cajasPorTipoEntidad[ent.tipo] ?? {
             color: 0x8f96a3,
@@ -891,6 +951,21 @@ onMounted(async () => {
         mats.forEach((m) => m.dispose());
       }
     });
+    for (const p of plantillasGLB.values()) {
+      void p
+        .then((g) => {
+          g.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              obj.geometry.dispose();
+              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+              mats.forEach((m) => m.dispose());
+            }
+          });
+        })
+        .catch(() => {});
+    }
+    plantillasGLB.clear();
+    geometriasPlantilla.clear();
     entorno?.dispose(); // textura PMREM del entorno IBL
     texturas.forEach((t) => t.dispose()); // compartidas: liberar una vez, al final
     renderer.dispose();

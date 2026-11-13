@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "unidades": "metros",
+  "ejes": "Blender Z-up (x, y, z); el .glb se exporta Y-up",
+  "assets": {
+    "bomba": {
+      "dims": [0.8, 0.6, 1.0],
+      "z_min": 0.0,
+      "z_max": 1.0,
+      "objetos": ["bomba"],
+      "materiales": [
+        "concrete-rough",
+        "metal-plate",
+        "painted-steel",
+        "safety-yellow",
+        "panel-light",
+        "pilot-red",
+        "pilot-green",
+        "rubber-dark",
+        "decal-label"
+      ],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "corner-outer": {
+      "dims": [0.2, 0.2, 4.0],
+      "z_min": 0.0,
+      "z_max": 4.0,
+      "objetos": ["corner-outer"],
+      "materiales": ["concrete-rough", "metal-plate", "safety-yellow"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "cuadro-electrico": {
+      "dims": [0.8, 0.3, 1.4],
+      "z_min": 0.0,
+      "z_max": 1.4,
+      "objetos": ["cuadro-electrico"],
+      "materiales": [
+        "metal-plate",
+        "painted-steel",
+        "safety-yellow",
+        "panel-light",
+        "pilot-red",
+        "pilot-amber",
+        "pilot-green",
+        "rubber-dark",
+        "decal-label"
+      ],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "deposito": {
+      "dims": [0.6, 0.6, 1.6],
+      "z_min": 0.0,
+      "z_max": 1.6,
+      "objetos": ["deposito"],
+      "materiales": [
+        "metal-plate",
+        "painted-steel",
+        "safety-yellow",
+        "panel-light",
+        "pilot-red",
+        "pilot-green",
+        "rubber-dark",
+        "decal-label"
+      ],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "floor": {
+      "dims": [4.0, 4.0, 0.2],
+      "z_min": -0.2,
+      "z_max": 0.0,
+      "objetos": ["floor"],
+      "materiales": ["concrete-rough", "metal-plate", "steel-rough"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "fuga": {
+      "dims": [0.5, 0.5, 1.1],
+      "z_min": 0.0,
+      "z_max": 1.1,
+      "objetos": ["fuga"],
+      "materiales": [
+        "steel-rough",
+        "painted-steel",
+        "panel-light",
+        "metal-plate",
+        "safety-yellow",
+        "pilot-red"
+      ],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "generador": {
+      "dims": [2.0, 1.6, 1.2],
+      "z_min": 0.0,
+      "z_max": 1.2,
+      "objetos": ["generador"],
+      "materiales": [
+        "metal-plate",
+        "painted-steel",
+        "safety-yellow",
+        "panel-light",
+        "pilot-red",
+        "pilot-amber",
+        "pilot-green",
+        "steel-rough",
+        "decal-label"
+      ],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "luz": {
+      "dims": [1.2, 0.18, 0.39],
+      "z_min": -0.04,
+      "z_max": 0.35,
+      "objetos": ["luz"],
+      "materiales": ["metal-plate", "painted-steel", "pilot-white", "safety-yellow"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "test-cube": {
+      "dims": [1.0, 1.0, 1.0],
+      "z_min": 0.0,
+      "z_max": 1.0,
+      "objetos": ["test-cube"],
+      "materiales": ["test-material"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "tuberia-codo": {
+      "dims": [0.39, 0.39, 0.21],
+      "z_min": -0.12,
+      "z_max": 0.09,
+      "objetos": ["tuberia-codo"],
+      "materiales": ["metal-plate", "painted-steel", "safety-yellow"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "tuberia-codo-vertical": {
+      "dims": [0.39, 0.18, 0.39],
+      "z_min": -0.3,
+      "z_max": 0.09,
+      "objetos": ["tuberia-codo-vertical"],
+      "materiales": ["metal-plate", "painted-steel", "safety-yellow"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "tuberia-recta": {
+      "dims": [2.0, 0.18, 0.21],
+      "z_min": -0.12,
+      "z_max": 0.09,
+      "objetos": ["tuberia-recta"],
+      "materiales": ["metal-plate", "painted-steel", "safety-yellow"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "tuberia-vertical": {
+      "dims": [0.18, 0.18, 2.6],
+      "z_min": -1.3,
+      "z_max": 1.3,
+      "objetos": ["tuberia-vertical"],
+      "materiales": ["metal-plate", "painted-steel", "safety-yellow"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "wall-door": {
+      "dims": [4.0, 0.32, 4.0],
+      "z_min": 0.0,
+      "z_max": 4.0,
+      "objetos": ["wall-door"],
+      "materiales": [
+        "concrete-rough",
+        "steel-frame",
+        "metal-plate",
+        "safety-yellow",
+        "pilot-amber"
+      ],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    },
+    "wall-straight": {
+      "dims": [4.0, 0.2, 4.0],
+      "z_min": 0.0,
+      "z_max": 4.0,
+      "objetos": ["wall-straight"],
+      "materiales": ["concrete-rough", "metal-plate", "safety-yellow"],
+      "atributos": ["TEXCOORD_0", "COLOR_0"]
+    }
+  }
+}

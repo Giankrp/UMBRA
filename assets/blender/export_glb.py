@@ -1,20 +1,23 @@
-"""Exporta a `.glb` el `.blend` abierto en Blender (vía canónica, ADR-0003).
+"""Exporta a `.glb` el `.blend` abierto y lo valida contra su contrato.
 
-Uso headless, pensado para `.blend` editados a mano en la GUI:
+Uso headless (ADR-0007: el `.blend` es la fuente de verdad):
     blender --background <entrada>.blend --python assets/blender/export_glb.py -- <salida>.glb
 
-Verificación genérica, independiente del asset: escala == 1. Los checks
-específicos (bbox en metros, pivote, nombres) los declara cada `gen_*.py`.
+El contrato vive en `asset-contracts.json` (bbox, pivote, objetos, materiales
+y atributos obligatorios). Sin contrato no se exporta: un asset nuevo debe
+declarar su contrato antes de entrar al catálogo.
 """
+import json
 import os
 import sys
 
 import bpy
 
 try:
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    aqui = os.path.dirname(os.path.abspath(__file__))
 except NameError:
-    sys.path.insert(0, os.getcwd())
+    aqui = os.getcwd()
+sys.path.insert(0, aqui)
 
 import asset_lib as al
 
@@ -24,5 +27,12 @@ if len(args) != 1:
 if not bpy.data.filepath:
     al.fallo("no hay .blend abierto: pásalo a Blender como fichero principal")
 
+nombre = os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+ruta_contratos = os.path.join(aqui, "asset-contracts.json")
+with open(ruta_contratos, encoding="utf-8") as fichero:
+    contratos = json.load(fichero)["assets"]
+if nombre not in contratos:
+    al.fallo(f"no hay contrato para {nombre} en {ruta_contratos}")
+
 al.exportar(args[0])
-al.verificar(args[0])
+al.verificar(args[0], **contratos[nombre])
