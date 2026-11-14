@@ -948,7 +948,7 @@ onMounted(async () => {
     // visual compartido (ADR-0001: el visor no inventa reglas).
     if (salas.value.length > 0) {
       const humedadMedia =
-        salas.value.reduce((suma, s) => suma + s.humedad, 0) / salas.value.length;
+        salas.value.reduce((suma, s) => suma + (s.humedad ?? 0), 0) / salas.value.length;
       factorDeterioro = Math.min(1, Math.max(0, factorBase + 0.3 * humedadMedia));
       uniformeDeterioro.value = factorDeterioro;
     }
@@ -1110,8 +1110,10 @@ onBeforeUnmount(() => {
   left: 0.6rem;
   z-index: 5;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem 0.5rem;
+  max-width: calc(100% - 21.5rem); /* deja sitio al panel de sistemas */
   padding: 0.35rem 0.6rem;
   background: rgba(5, 9, 9, 0.72);
   border: 1px solid #232a33;

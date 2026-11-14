@@ -101,8 +101,8 @@ const claseEvento = (codigo: string): string => {
               <span class="sys-nivel" :style="{ width: `${Math.round(s.nivelAgua * 100)}%` }" />
             </span>
             <span class="sys-num">{{ Math.round(s.nivelAgua * 100) }}%</span>
-            <span class="sys-hum" :title="`humedad ${Math.round(s.humedad * 100)}%`">
-              h{{ Math.round(s.humedad * 100) }}%
+            <span class="sys-hum" :title="`humedad ${Math.round((s.humedad ?? 0) * 100)}%`">
+              h{{ Math.round((s.humedad ?? 0) * 100) }}%
             </span>
           </li>
         </ul>
