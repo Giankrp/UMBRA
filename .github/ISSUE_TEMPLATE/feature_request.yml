@@ -1,0 +1,52 @@
+name: Propuesta
+description: Una idea para mejorar UMBRA.
+title: "[feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes de abrir: revisa el [ROADMAP](https://github.com/Giankrp/umbra/blob/main/docs/ROADMAP.md) y los ADRs.
+        Las funciones opcionales no deben retrasar el MVP.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problema o necesidad
+      description: ¿Qué falta o qué resulta incómodo hoy?
+      placeholder: "Ej.: no puedo distinguir una sala inundada de una húmeda."
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Propuesta
+      description: ¿Cómo lo resolverías? No hace falta el código exacto.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternativas consideradas
+      description: ¿Qué otras opciones has descartado y por qué?
+    validations:
+      required: false
+
+  - type: textarea
+    id: scope
+    attributes:
+      label: Alcance e impacto
+      description: ¿Toca API, simulación, generación, assets o solo el visor?
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Comprobaciones
+      options:
+        - label: He revisado el roadmap y no está ya planificado
+        - label: Entiendo que un cambio de arquitectura puede requerir un ADR
+        - label: Puedo ayudar a implementarlo o probarlo

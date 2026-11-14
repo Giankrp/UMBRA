@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentación
+    url: https://github.com/Giankrp/umbra/tree/main/docs
+    about: Arquitectura, API, simulación, frontend, assets y roadmap.
+  - name: Reportar una vulnerabilidad
+    url: https://github.com/Giankrp/umbra/security/advisories/new
+    about: No abras un issue público para problemas de seguridad.

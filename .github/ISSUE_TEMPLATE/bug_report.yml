@@ -1,0 +1,75 @@
+name: Bug
+description: Algo no funciona como debería.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Gracias por reportar. Cuanto más concreto sea el caso, más rápido se puede reproducir.
+        Para vulnerabilidades, **no uses este formulario**: sigue [SECURITY.md](https://github.com/Giankrp/umbra/blob/main/SECURITY.md).
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Descripción
+      description: ¿Qué ocurre y en qué parte del proyecto?
+      placeholder: "Ej.: al regenerar con 6 salas, el agua no se actualiza en el panel."
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Pasos para reproducir
+      placeholder: |
+        1. Arranca `just engine-dev` y `just web-dev`
+        2. Genera con semilla ...
+        3. Pulsa ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Resultado actual
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Entorno
+      value: |
+        - Commit:
+        - OS:
+        - Go:
+        - Node / pnpm:
+        - Navegador:
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs o capturas
+      description: Pega el error de consola, la respuesta HTTP o una captura.
+      render: shell
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Comprobaciones
+      options:
+        - label: He probado con `just check`
+        - label: He probado con `just web-build`
+        - label: Estoy en la última `main`
