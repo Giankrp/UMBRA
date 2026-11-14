@@ -30,16 +30,6 @@ def args_headless():
     return sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
 
-def import_de_la_libreria():
-    """Bloque estándar para importar esta librería desde un script vecino."""
-    try:
-        aqui = os.path.dirname(os.path.abspath(__file__))
-    except NameError:  # __file__ puede faltar según cómo Blender ejecute el script
-        aqui = os.getcwd()
-    if aqui not in sys.path:
-        sys.path.insert(0, aqui)
-
-
 def escena_nueva():
     """Escena vacía en unidades métricas (1 unidad = 1 m, ADR-0003)."""
     bpy.ops.wm.read_factory_settings(use_empty=True)

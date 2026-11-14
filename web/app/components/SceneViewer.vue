@@ -50,10 +50,10 @@ const {
   tiempoSimulado,
 } = useMundoCompartido();
 
-// Placeholder por tipo de entidad — TEMPORAL reglado: los GLB del conjunto
-// exigible (generador, bomba…) aún no existen; cuando lleguen, las entidades
-// seguirán la misma ruta loadAsync→fallback que las colocaciones. Caja con el
-// mismo contrato de pivote que los módulos: base apoyada en y=0 (ADR-0003).
+// Respaldo por tipo de entidad: los GLB del conjunto exigible ya existen y se
+// cargan con la misma ruta loadAsync→fallback que las colocaciones. Esta caja
+// solo aparece si el GLB falla; conserva el pivote de los módulos (base en
+// y=0, ADR-0003).
 const cajasPorTipoEntidad: Record<string, { tam: [number, number, number]; color: number }> = {
   bomba: { color: 0x46708a, tam: [0.6, 0.8, 0.6] },
   "cuadro-electrico": { color: 0x3f6b4f, tam: [0.8, 1.6, 0.4] },

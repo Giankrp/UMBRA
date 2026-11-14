@@ -34,7 +34,6 @@ const (
 	alturaBajante   = 1.3 // centro del módulo vertical (0 → 2,6 m)
 	margenTuberia   = 0.17
 	largoTramo      = 2.0
-	largoBajante    = 2.6
 	largoNecesario  = margenTuberia + 0.3 + largoTramo + 0.2
 	salienteBajante = 0.3 // del codo al eje horizontal
 )
