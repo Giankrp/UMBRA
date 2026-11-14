@@ -6,7 +6,8 @@ Cómo arrancar, comprobar y construir UMBRA en la máquina de desarrollo. Herram
 
 ## Requisitos
 
-- Go del sistema, con versión ≥ la línea `go` de `engine/go.mod` (sync tras actualizar el sistema: `go mod edit -go=$(go env GOVERSION | sed 's/^go//')`) · pnpm 12 · node 24 · `just` · Blender 5.2 (solo para assets, opcional para el código).
+- Go del sistema, con versión ≥ la línea `go` de `engine/go.mod` (sync tras actualizar el sistema: `go mod edit -go=$(go env GOVERSION | sed 's/^go//')`) · pnpm 12 · node 24 · `just` 1.59+ · `gofumpt` v0.12.0 y `golangci-lint` v2.15.0 para `just check` · Blender 5.2 (solo para assets, opcional para el código).
+- Node y pnpm están declarados en `web/package.json` (`engines`); la CI usa pnpm 12.9.0.
 - Las dependencias del frontend ya están instaladas (`three@0.186.1` + `@types/three` incluidas); en una máquina nueva corre una sola vez `just web-install`.
 
 ## Recetas
@@ -14,7 +15,7 @@ Cómo arrancar, comprobar y construir UMBRA en la máquina de desarrollo. Herram
 | Receta | Efecto |
 |---|---|
 | `just engine-fmt` | `gofmt -w .` sobre `engine/` |
-| `just engine-lint` | formato verificado + `go vet ./...` |
+| `just engine-lint` | formato verificado (`gofumpt`) + `go vet ./...` + `golangci-lint` |
 | `just engine-test` | `go test ./...` |
 | `just engine-build` | binario en `engine/bin/umbra` |
 | `just engine-dev` | `go run` del motor — servidor HTTP con `GET /api/health` en `127.0.0.1:8080` |
@@ -27,7 +28,7 @@ Cómo arrancar, comprobar y construir UMBRA en la máquina de desarrollo. Herram
 | `just assets-export [nombre]` | exporta el `.blend` a `.glb`, lo valida contra `asset-contracts.json` (ADR-0003/ADR-0007) y lo copia a `web/public/models/` (sin nombre: todos) |
 | `just assets-verify [nombre]` | re-importa los `.glb` y comprueba escala, bbox, pivote, objetos, materiales, UVs y AO (`COLOR_0`) |
 | `just assets-bake-ao [nombre]` | re-hornea el AO en `COLOR_0` de los `.blend` editados en Blender/MCP y guarda el `.blend` |
-| `just check` | motor (fmt+vet+test) y web (lint+formato) en una sola orden |
+| `just check` | motor (fmt+lint+vet+test) y web (lint+formato) en una sola orden |
 
 ## Convenciones
 
