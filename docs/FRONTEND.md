@@ -50,6 +50,8 @@ La inspección y el vídeo de demo necesitarán varios puntos de vista; se conci
 
 Reglas de diseño (implementadas): el preset es **estado de UI, nunca del mundo**; los objetivos se derivan del plano (bboxes/entidades), sin coordenadas hardcodeadas; cambiar de preset **no recompone la escena** (misma `Scene`, misma geometría — solo `camera`/`controls`). En la barra del visor hay un selector **vista** con `órbita`, `planta`, una entrada por sala y una por entidad; `planta` usa una cámara ortográfica cenital con pan/zoom (sin rotación). Al **regenerar** se conserva la vista: en órbita no se mueve la cámara; `planta` y `sala <id>` se re-aplican sobre el plano nuevo; una `entidad <id>` desaparecida deja la cámara quieta.
 
+**Atmósfera y techo (v0.3, capa visual)**: `FogExp2` sutil sobre el fondo, exposición ACES ajustada, una `PointLight` cálida por luminaria y una viñeta CSS. El techo es geometría **solo visual** (no viaja en el plano ni en la API): una losa `PlaneGeometry` de una cara por sala, con UVs métricas, orientada hacia abajo para verse desde dentro y quedar culled desde arriba (la órbita no se tapa); en `planta` se oculta el grupo completo. No altera el estado del mundo: es la misma capa de representación que el agua o los pilotos. Coste: una luz puntual y una losa por sala; medir draw calls/FPS en hardware objetivo.
+
 ## Carga de modelos y sincronización entidad ↔ visual
 
 Sobre los GLB ([convenciones: 3D-ASSETS.md](./3D-ASSETS.md)):

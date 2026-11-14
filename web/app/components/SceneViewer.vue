@@ -156,7 +156,7 @@ onMounted(async () => {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   // Respuesta fílmica: sin tone mapping los metales y el óxido se ven planos.
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
   // Ancho/alto mínimos de 1 px: un clienteWidth 0 daría aspect 0 y una
   // proyección degenerada (todo fuera del frustum = escena "vacía").
   renderer.setSize(Math.max(el.clientWidth, 1), Math.max(el.clientHeight, 1));
@@ -164,6 +164,8 @@ onMounted(async () => {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b0e12);
+  // Niebla sutil: separa planos y da profundidad sin lavar los interiores.
+  scene.fog = new THREE.FogExp2(0x0b0e12, 0.026);
 
   // Entorno IBL de estudio (RoomEnvironment): da reflejos físicos a los
   // materiales metálicos sin descargar un HDRI. Es lo que separa "plastilina"
@@ -211,6 +213,7 @@ onMounted(async () => {
   const salasVista = new Map<string, { centroX: number; centroZ: number; radio: number }>();
   const entidadesVista = new Map<string, { x: number; y: number; z: number }>();
   let limitesPlano: { centroX: number; centroZ: number; radio: number } | null = null;
+  let grupoTechos: Tres.Group | null = null;
 
   const colocarPerspectiva = (objetivo: Tres.Vector3, distancia: number) => {
     const direccion = new THREE.Vector3(0.62, 0.5, 0.62).normalize();
@@ -220,6 +223,7 @@ onMounted(async () => {
   };
 
   const aplicarVista = (valor: string) => {
+    if (grupoTechos) grupoTechos.visible = valor !== "planta";
     if (valor === "planta" && limitesPlano) {
       const { centroX, centroZ, radio } = limitesPlano;
       camaraPlanta.position.set(centroX, 50, centroZ);
@@ -267,8 +271,8 @@ onMounted(async () => {
     controls.update();
   };
 
-  scene.add(new THREE.HemisphereLight(0xa8b6c8, 0x1c2129, 2.2));
-  const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
+  scene.add(new THREE.HemisphereLight(0xa8b6c8, 0x1c2129, 1.4));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 1.3);
   keyLight.position.set(3, 5, 2);
   scene.add(keyLight);
 
@@ -745,6 +749,13 @@ onMounted(async () => {
               if (o instanceof THREE.Mesh) o.userData.etapa = etapa;
             });
             grupo.add(raiz);
+            // Luz práctica cálida en cada luminaria: el emisivo del difusor
+            // solo se ve; esta luz es la que moja el hormigón y crea sombra.
+            if (col.modulo === "luz") {
+              const practica = new THREE.PointLight(0xffd2a1, 10, 7, 2);
+              practica.position.set(col.posicion[0], col.posicion[1] - 0.25, col.posicion[2]);
+              grupo.add(practica);
+            }
           };
           try {
             const escena = await clonarPlantilla(`/models/${col.modulo}.glb`);
@@ -830,6 +841,34 @@ onMounted(async () => {
         aguas.set(hab.id, agua);
         grupo.add(agua);
       }
+
+      // --- Techo/estructura (capa visual): losa de UNA cara visible desde
+      // dentro (desde arriba se culla y no tapa la vista de pájaro) + vigas
+      // metálicas. En `planta` se oculta el grupo entero. Las UVs se escalan
+      // a metros para que el hormigón tesela igual que muros y suelos. ---
+      const techos = new THREE.Group();
+      techos.name = "techos";
+      const materialTecho =
+        materialesPorNombre.get("concrete-rough")?.() ??
+        new THREE.MeshStandardMaterial({ color: 0x626870, roughness: 0.95 });
+      materialTecho.color.setHex(0x8c9299);
+      materialTecho.side = THREE.FrontSide;
+      for (const hab of plano.habitaciones ?? []) {
+        const [x0, z0, w, d] = hab.bbox;
+        const geo = new THREE.PlaneGeometry(w, d);
+        const { uv } = geo.attributes;
+        for (let i = 0; i < uv.count; i++) {
+          uv.setXY(i, uv.getX(i) * w, uv.getY(i) * d); // 1 UV = 1 m (ADR-0003)
+        }
+        geo.rotateX(Math.PI / 2); // normal -Y: visible desde abajo
+        const losa = new THREE.Mesh(geo, materialTecho);
+        losa.position.set(x0 + w / 2, 4.0, z0 + d / 2);
+        losa.userData.etapa = 1;
+        techos.add(losa);
+      }
+      techos.visible = vistaActiva.value !== "planta";
+      grupo.add(techos);
+      grupoTechos = techos;
 
       if (grupoPlano) {
         scene.remove(grupoPlano);
@@ -995,6 +1034,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="scene-viewer">
     <div ref="container" class="scene-canvas" aria-label="Visor 3D de UMBRA" />
+    <div class="scene-vignette" aria-hidden="true" />
     <div class="scene-controls">
       <label for="semilla">semilla</label>
       <input id="semilla" v-model.number="semilla" type="number" min="0" step="1" />
@@ -1056,6 +1096,13 @@ onBeforeUnmount(() => {
 }
 .scene-canvas canvas {
   display: block;
+}
+.scene-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(0, 0, 0, 0.55) 100%);
 }
 .scene-controls {
   position: absolute;
