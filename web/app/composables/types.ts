@@ -29,3 +29,39 @@ export interface MundoVista {
   salas: SalaVista[];
   tiempoSimulado: number;
 }
+
+// Tipos del plano generado (POST /api/world/generate, docs/API.md).
+export interface ColocacionPlano {
+  habitacion: string;
+  material?: string;
+  modulo: string;
+  posicion: [number, number, number];
+  tinte?: [number, number, number];
+  yaw: number;
+}
+
+export interface EntidadPlano {
+  habitacion: string;
+  id: string;
+  tipo: string;
+  posicion: [number, number, number];
+  yaw: number;
+}
+
+export interface HabitacionPlano {
+  bbox: [number, number, number, number]; // [x0, z0, w, d] metros
+  id: string;
+  tipo: string;
+}
+
+export interface PlanoGenerado {
+  colocaciones: ColocacionPlano[];
+  config?: { deterioro?: number; edad?: number; humedad?: number };
+  entidades?: EntidadPlano[];
+  habitaciones?: HabitacionPlano[];
+}
+
+export interface VistaCamara {
+  etiqueta: string;
+  valor: string;
+}

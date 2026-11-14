@@ -12,31 +12,11 @@
 // `Tres` es solo de TIPOS (import type: cero runtime, seguro en SSR); los
 // módulos reales de three se importan dinámicamente dentro de onMounted.
 import type * as Tres from "three";
+import type { PlanoGenerado, VistaCamara } from "~/composables/types";
+import { capaDeModulo, crearGestorModelos } from "~/utils/scene/modelos";
+import { crearBancoMateriales, intensidadDeEstado } from "~/utils/scene/materiales";
+import { crearRigCamaras } from "~/utils/scene/camaras";
 import { useMundoCompartido } from "~/composables/useMundoCompartido";
-
-// Interfaz del plano JSON del motor (contrato: docs/API.md).
-interface ColocacionPlano {
-  habitacion: string;
-  material?: string;
-  modulo: string;
-  posicion: [number, number, number];
-  tinte?: [number, number, number];
-  yaw: number;
-}
-
-interface EntidadPlano {
-  habitacion: string;
-  id: string;
-  tipo: string;
-  posicion: [number, number, number];
-  yaw: number;
-}
-
-interface HabitacionPlano {
-  bbox: [number, number, number, number]; // [x0, z0, w, d] metros
-  id: string;
-  tipo: string;
-}
 
 // El estado del mundo lo porta el composable compartido (un solo lazo de
 // sondeo para visor y panel): useMundoCompartido.
@@ -49,20 +29,6 @@ const {
   salas,
   tiempoSimulado,
 } = useMundoCompartido();
-
-// Respaldo por tipo de entidad: los GLB del conjunto exigible ya existen y se
-// cargan con la misma ruta loadAsync→fallback que las colocaciones. Esta caja
-// solo aparece si el GLB falla; conserva el pivote de los módulos (base en
-// y=0, ADR-0003).
-const cajasPorTipoEntidad: Record<string, { tam: [number, number, number]; color: number }> = {
-  bomba: { color: 0x46708a, tam: [0.6, 0.8, 0.6] },
-  "cuadro-electrico": { color: 0x3f6b4f, tam: [0.8, 1.6, 0.4] },
-  deposito: { color: 0x6b5d4f, tam: [1.0, 1.2, 1.0] },
-  // Fuga: tramo de tubería reventado (placeholder reglado — el GLB vendrá
-  // con el kit Tubería exigible, docs/3D-ASSETS.md #7).
-  fuga: { color: 0x39657a, tam: [0.5, 1.1, 0.5] },
-  generador: { color: 0x5d6673, tam: [1.2, 1.0, 0.8] },
-};
 
 const container = ref<HTMLDivElement | null>(null);
 
@@ -104,11 +70,7 @@ const uniformeDeterioro = { value: factorDeterioro };
 
 // Capa de cámaras (FRONTEND.md): presets de UI sobre LA MISMA escena. Los
 // valores son estado de UI; los objetivos se derivan del plano en el visor.
-interface Vista {
-  etiqueta: string;
-  valor: string;
-}
-const vistas = ref<Vista[]>([]);
+const vistas = ref<VistaCamara[]>([]);
 const vistaActiva = ref("orbita");
 let llamarVista: ((valor: string) => void) | null = null;
 const cambiarVista = () => {
@@ -117,23 +79,6 @@ const cambiarVista = () => {
 let llamarConstruir: (() => void) | null = null;
 const construirUI = () => {
   llamarConstruir?.();
-};
-
-// Capa de revelado para el modo construir por tipo de módulo.
-const capaDeModulo = (modulo: string): number => {
-  if (modulo === "floor") return 0;
-  if (modulo === "wall-straight") return 1;
-  return 2; // puertas y postes: estructura de huecos
-};
-
-// Emisión del piloto según el estado que reporta el backend (la decisión de
-// intensidad es visual del frontend; el ESTADO es del motor). Una máquina
-// "encendida" sin corriente pierde el brillo: se ve la intención sin poder.
-const intensidadDeEstado = (estado: string, hayCorriente: boolean): number => {
-  if (estado === "encendida" && hayCorriente) return 2.4;
-  if (estado === "rota") return 1.5;
-  if (estado === "encendida") return 0.8; // pedida pero sin red
-  return 0.2;
 };
 
 let teardown: (() => void) | null = null;
@@ -181,472 +126,29 @@ onMounted(async () => {
     console.warn("[SceneViewer] entorno IBL no disponible; se usan solo luces directas.");
   }
 
-  const camera = new THREE.PerspectiveCamera(
-    50,
-    Math.max(el.clientWidth, 1) / Math.max(el.clientHeight, 1),
-    0.1,
-    100,
-  );
-  camera.position.set(6.5, 4.2, 8.2);
-
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 1.4, 0);
-  controls.enableDamping = true;
-  controls.update();
-
-  // Cámara ortográfica cenital (`planta`): misma escena, otro encuadre. Se
-  // alterna el par cámara+controles activo; la geometría no se recompone
-  // (FRONTEND.md: "el preset es estado de UI, nunca del mundo").
-  const camaraPlanta = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
-  camaraPlanta.up.set(0, 0, -1); // norte del plano = arriba en pantalla
-  const controlesPlanta = new OrbitControls(camaraPlanta, renderer.domElement);
-  controlesPlanta.enableDamping = true;
-  controlesPlanta.enableRotate = false; // cenital puro: solo pan y zoom
-  controlesPlanta.enabled = false;
-  let camaraActiva: Tres.Camera = camera;
-  let controlesActivos: InstanceType<typeof OrbitControls> = controls;
-  let plantaMediaAncho: number | null = null;
-
-  // Datos del plano para derivar los objetivos de los presets (sin
-  // coordenadas hardcodeadas): se recargan con cada plano y se vacían al
-  // empezar una generación.
-  const salasVista = new Map<string, { centroX: number; centroZ: number; radio: number }>();
-  const entidadesVista = new Map<string, { x: number; y: number; z: number }>();
-  let limitesPlano: { centroX: number; centroZ: number; radio: number } | null = null;
-  let grupoTechos: Tres.Group | null = null;
-
-  const colocarPerspectiva = (objetivo: Tres.Vector3, distancia: number) => {
-    const direccion = new THREE.Vector3(0.62, 0.5, 0.62).normalize();
-    camera.position.copy(objetivo).addScaledVector(direccion, distancia);
-    controls.target.copy(objetivo);
-    controls.update();
-  };
-
-  const aplicarVista = (valor: string) => {
-    if (grupoTechos) grupoTechos.visible = valor !== "planta";
-    if (valor === "planta" && limitesPlano) {
-      const { centroX, centroZ, radio } = limitesPlano;
-      camaraPlanta.position.set(centroX, 50, centroZ);
-      controlesPlanta.target.set(centroX, 0, centroZ);
-      plantaMediaAncho = radio * 1.15;
-      const w = Math.max(el.clientWidth, 1);
-      const h = Math.max(el.clientHeight, 1);
-      const aspecto = w / h;
-      camaraPlanta.left = -plantaMediaAncho;
-      camaraPlanta.right = plantaMediaAncho;
-      camaraPlanta.top = plantaMediaAncho / aspecto;
-      camaraPlanta.bottom = -plantaMediaAncho / aspecto;
-      camaraPlanta.updateProjectionMatrix();
-      controlesPlanta.enabled = true;
-      controls.enabled = false;
-      controlesPlanta.update();
-      camaraActiva = camaraPlanta;
-      controlesActivos = controlesPlanta;
-      return;
-    }
-    controlesPlanta.enabled = false;
-    controls.enabled = true;
-    camaraActiva = camera;
-    controlesActivos = controls;
-    plantaMediaAncho = null;
-    if (valor.startsWith("sala:")) {
-      const sala = salasVista.get(valor.slice(5));
-      if (sala) {
-        colocarPerspectiva(
-          new THREE.Vector3(sala.centroX, 1.2, sala.centroZ),
-          sala.radio * 1.6 + 2.2,
-        );
-        return;
-      }
-    }
-    if (valor.startsWith("entidad:")) {
-      const entidad = entidadesVista.get(valor.slice(8));
-      if (entidad) {
-        colocarPerspectiva(new THREE.Vector3(entidad.x, entidad.y + 0.6, entidad.z), 2.6);
-        return;
-      }
-    }
-    camera.position.set(6.5, 4.2, 8.2);
-    controls.target.set(0, 1.4, 0);
-    controls.update();
-  };
+  const rigCamaras = crearRigCamaras(THREE, OrbitControls, {
+    domElement: renderer.domElement,
+    el,
+  });
 
   scene.add(new THREE.HemisphereLight(0xa8b6c8, 0x1c2129, 1.4));
   const keyLight = new THREE.DirectionalLight(0xffffff, 1.3);
   keyLight.position.set(3, 5, 2);
   scene.add(keyLight);
 
-  // --- Materiales texturizados por nombre (docs/decisions/0005-*.md) ---
-  // Se cargan UNA vez y viven en el visor (no en el plano): regenerar el plano
-  // reutiliza las mismas texturas compartidas. Si el set no carga, se conservan
-  // los materiales planos del GLB — degradación clara (FRONTEND.md).
-  const materialesPorNombre = new Map<string, () => Tres.MeshStandardMaterial>();
-  const texturas: Tres.Texture[] = [];
-  try {
-    const cargadorTexturas = new THREE.TextureLoader();
-    const [albedo, normal, rugosidad] = await Promise.all([
-      cargadorTexturas.loadAsync("/textures/concrete-rough/albedo.jpg"),
-      cargadorTexturas.loadAsync("/textures/concrete-rough/normal.jpg"),
-      cargadorTexturas.loadAsync("/textures/concrete-rough/roughness.jpg"),
-    ]);
-    texturas.push(albedo, normal, rugosidad);
-    for (const textura of texturas) {
-      textura.wrapS = THREE.RepeatWrapping;
-      textura.wrapT = THREE.RepeatWrapping;
-      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    albedo.colorSpace = THREE.SRGBColorSpace; // los otros dos quedan lineales
-    materialesPorNombre.set(
-      "concrete-rough",
-      () =>
-        new THREE.MeshStandardMaterial({
-          map: albedo,
-          normalMap: normal,
-          roughness: 1.0, // multiplicador: el mapa ya codifica la rugosidad
-          roughnessMap: rugosidad,
-        }),
-    );
+  const bancoMateriales = await crearBancoMateriales(THREE, renderer, uniformeDeterioro);
+  const modelos = crearGestorModelos(THREE, new GLTFLoader(), bancoMateriales.reemplazar);
 
-    // Set de acero oxidado para la carcasa de maquinaria (`steel-rough`, CC0
-    // Poly Haven). Albedo sRGB; normal/roughness lineales. Mismo patrón de
-    // fábrica por malla (comparte texturas entre instancias).
-    const [oxido, oxidoNormal, oxidoRugosidad] = await Promise.all([
-      cargadorTexturas.loadAsync("/textures/steel-rough/albedo.jpg"),
-      cargadorTexturas.loadAsync("/textures/steel-rough/normal.jpg"),
-      cargadorTexturas.loadAsync("/textures/steel-rough/roughness.jpg"),
-    ]);
-    texturas.push(oxido, oxidoNormal, oxidoRugosidad);
-    for (const textura of [oxido, oxidoNormal, oxidoRugosidad]) {
-      textura.wrapS = THREE.RepeatWrapping;
-      textura.wrapT = THREE.RepeatWrapping;
-      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    oxido.colorSpace = THREE.SRGBColorSpace;
-    materialesPorNombre.set(
-      "steel-rough",
-      () =>
-        new THREE.MeshStandardMaterial({
-          map: oxido,
-          metalness: 0.8,
-          normalMap: oxidoNormal,
-          roughness: 1.0,
-          roughnessMap: oxidoRugosidad,
-        }),
-    );
-
-    // Acero estructural desgastado (`metal-plate`, CC0 ambientCG
-    // MetalPlates002): placas cepilladas con arañazos — la carcasa de
-    // maquinaria, bridas y bastidores. El óxido intenso (steel-rough) queda
-    // para los acentos narrativos (escape, fuga).
-    const [placa, placaNormal, placaRugosidad] = await Promise.all([
-      cargadorTexturas.loadAsync("/textures/metal-plate/albedo.jpg"),
-      cargadorTexturas.loadAsync("/textures/metal-plate/normal.jpg"),
-      cargadorTexturas.loadAsync("/textures/metal-plate/roughness.jpg"),
-    ]);
-    texturas.push(placa, placaNormal, placaRugosidad);
-    for (const textura of [placa, placaNormal, placaRugosidad]) {
-      textura.wrapS = THREE.RepeatWrapping;
-      textura.wrapT = THREE.RepeatWrapping;
-      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    placa.colorSpace = THREE.SRGBColorSpace;
-    materialesPorNombre.set(
-      "metal-plate",
-      () =>
-        new THREE.MeshStandardMaterial({
-          map: placa,
-          metalness: 0.85,
-          normalMap: placaNormal,
-          roughness: 1.0,
-          roughnessMap: placaRugosidad,
-        }),
-    );
-    // El marco metálico de `wall-door` (`steel-frame`, ADR-0003) y las guardas
-    // amarillas (`safety-yellow`) cargan sus sets CC0 compartidos una sola vez.
-    const [marco, marcoNormal, marcoRugosidad] = await Promise.all([
-      cargadorTexturas.loadAsync("/textures/steel-frame/albedo.jpg"),
-      cargadorTexturas.loadAsync("/textures/steel-frame/normal.jpg"),
-      cargadorTexturas.loadAsync("/textures/steel-frame/roughness.jpg"),
-    ]);
-    texturas.push(marco, marcoNormal, marcoRugosidad);
-    for (const textura of [marco, marcoNormal, marcoRugosidad]) {
-      textura.wrapS = THREE.RepeatWrapping;
-      textura.wrapT = THREE.RepeatWrapping;
-      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    marco.colorSpace = THREE.SRGBColorSpace;
-    materialesPorNombre.set(
-      "steel-frame",
-      () =>
-        new THREE.MeshStandardMaterial({
-          map: marco,
-          metalness: 0.85,
-          normalMap: marcoNormal,
-          roughness: 1.0,
-          roughnessMap: marcoRugosidad,
-        }),
-    );
-
-    const [amarillo, amarilloNormal, amarilloRugosidad] = await Promise.all([
-      cargadorTexturas.loadAsync("/textures/safety-yellow/albedo.jpg"),
-      cargadorTexturas.loadAsync("/textures/safety-yellow/normal.jpg"),
-      cargadorTexturas.loadAsync("/textures/safety-yellow/roughness.jpg"),
-    ]);
-    texturas.push(amarillo, amarilloNormal, amarilloRugosidad);
-    for (const textura of [amarillo, amarilloNormal, amarilloRugosidad]) {
-      textura.wrapS = THREE.RepeatWrapping;
-      textura.wrapT = THREE.RepeatWrapping;
-      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    amarillo.colorSpace = THREE.SRGBColorSpace;
-    materialesPorNombre.set(
-      "safety-yellow",
-      () =>
-        new THREE.MeshStandardMaterial({
-          map: amarillo,
-          metalness: 0.1,
-          normalMap: amarilloNormal,
-          roughness: 1.0,
-          roughnessMap: amarilloRugosidad,
-        }),
-    );
-
-    // Chapa pintada envejecida (`painted-steel`, CC0 ambientCG PaintedMetal012):
-    // blanco desconchado con óxido. El COLOR del material del GLB (verde
-    // generador, azul bomba, gris cuadro…) multiplica el albedo en
-    // `reemplazar`, así cada máquina conserva su esmaltado y gana textura.
-    const [pintura, pinturaNormal, pinturaRugosidad] = await Promise.all([
-      cargadorTexturas.loadAsync("/textures/painted-steel/albedo.jpg"),
-      cargadorTexturas.loadAsync("/textures/painted-steel/normal.jpg"),
-      cargadorTexturas.loadAsync("/textures/painted-steel/roughness.jpg"),
-    ]);
-    texturas.push(pintura, pinturaNormal, pinturaRugosidad);
-    for (const textura of [pintura, pinturaNormal, pinturaRugosidad]) {
-      textura.wrapS = THREE.RepeatWrapping;
-      textura.wrapT = THREE.RepeatWrapping;
-      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    pintura.colorSpace = THREE.SRGBColorSpace;
-
-    // Variante LIMPIA de la chapa pintada (`painted-clean`, CC0 ambientCG
-    // Metal016): pintura entera con arañazos. La fábrica mezcla ambas en el
-    // fragment shader con `factorDeterioro`: a 0 se ve recién pintada; a 1,
-    // con desconchones y óxido. Mezcla suave, sin saltos al regenerar.
-    const [pinturaLimpia, , pinturaLimpiaRugosidad] = await Promise.all([
-      cargadorTexturas.loadAsync("/textures/painted-clean/albedo.jpg"),
-      cargadorTexturas.loadAsync("/textures/painted-clean/normal.jpg"),
-      cargadorTexturas.loadAsync("/textures/painted-clean/roughness.jpg"),
-    ]);
-    texturas.push(pinturaLimpia, pinturaLimpiaRugosidad);
-    for (const textura of [pinturaLimpia, pinturaLimpiaRugosidad]) {
-      textura.wrapS = THREE.RepeatWrapping;
-      textura.wrapT = THREE.RepeatWrapping;
-      textura.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    }
-    pinturaLimpia.colorSpace = THREE.SRGBColorSpace;
-    materialesPorNombre.set("painted-steel", () => {
-      const material = new THREE.MeshStandardMaterial({
-        map: pintura,
-        metalness: 0.05,
-        normalMap: pinturaNormal,
-        roughness: 1.0,
-        roughnessMap: pinturaRugosidad,
-      });
-      material.onBeforeCompile = (shader) => {
-        shader.uniforms.texturaLimpia = { value: pinturaLimpia };
-        shader.uniforms.rugosidadLimpia = { value: pinturaLimpiaRugosidad };
-        shader.uniforms.factorDeterioro = uniformeDeterioro;
-        shader.fragmentShader = shader.fragmentShader
-          .replace(
-            "#include <map_pars_fragment>",
-            "#include <map_pars_fragment>\nuniform sampler2D texturaLimpia;\nuniform sampler2D rugosidadLimpia;\nuniform float factorDeterioro;",
-          )
-          .replace(
-            "#include <map_fragment>",
-            `vec4 texDesgastada = texture2D(map, vMapUv);
-             vec4 texLimpia = texture2D(texturaLimpia, vMapUv);
-             diffuseColor *= mix(texLimpia, texDesgastada, factorDeterioro);`,
-          )
-          .replace(
-            "#include <roughnessmap_fragment>",
-            `float roughnessFactor = roughness;
-             #ifdef USE_ROUGHNESSMAP
-               vec4 texelRugosidad = texture2D(roughnessMap, vRoughnessMapUv);
-               vec4 texelRugosidadLimpia = texture2D(rugosidadLimpia, vRoughnessMapUv);
-               roughnessFactor *= mix(texelRugosidadLimpia.g, texelRugosidad.g, factorDeterioro);
-             #endif`,
-          );
-      };
-      material.customProgramCacheKey = () => "painted-steel-deterioro";
-      return material;
-    });
-  } catch (error) {
-    globalThis.dispatchEvent(
-      new CustomEvent("umbra:materiales-precarios", {
-        detail: `texturas no cargadas: ${error instanceof Error ? error.message : String(error)}`,
-      }),
-    );
-    console.warn(
-      `[SceneViewer] /textures/ no disponible (${error instanceof Error ? error.message : String(error)}); se conservan los materiales planos del GLB.`,
-    );
-  }
-
-  // --- Fallback obligatorio (FRONTEND.md): primitiva equivalente por módulo
-  // del catálogo, con el MISMO pivote (ADR-0003), si el .glb no está. ---
-  const primitivas = {
-    "corner-outer": () => {
-      const geo = new THREE.BoxGeometry(0.2, 4, 0.2);
-      geo.translate(0, 2, 0);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x75716b }));
-    },
-    floor: () => {
-      const geo = new THREE.BoxGeometry(4, 0.2, 4);
-      geo.translate(0, -0.1, 0);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x6f6b66 }));
-    },
-    // Instalaciones de servicio (Fase 6): primitivas de respaldo equivalentes
-    // al pivote del GLB, por si el modelo no está disponible (FRONTEND.md).
-    luz: () => {
-      const geo = new THREE.BoxGeometry(1.2, 0.06, 0.18);
-      return new THREE.Mesh(
-        geo,
-        new THREE.MeshStandardMaterial({
-          color: 0xe8ecee,
-          emissive: 0xe8ecee,
-          emissiveIntensity: 0.6,
-        }),
-      );
-    },
-    "tuberia-codo": () => {
-      const geo = new THREE.BoxGeometry(0.4, 0.12, 0.4);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
-    },
-    "tuberia-codo-vertical": () => {
-      const geo = new THREE.BoxGeometry(0.39, 0.39, 0.18);
-      geo.translate(0.195, -0.105, 0); // pivote en la esquina de ejes del GLB
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x2f5d78 }));
-    },
-    "tuberia-recta": () => {
-      const geo = new THREE.CylinderGeometry(0.06, 0.06, 2.0, 12);
-      geo.rotateZ(Math.PI / 2);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
-    },
-    "tuberia-vertical": () => {
-      const geo = new THREE.CylinderGeometry(0.06, 0.06, 2.6, 12);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4e545c }));
-    },
-    "wall-door": () => {
-      const perfil = new THREE.Shape();
-      perfil.moveTo(-2, 0);
-      perfil.lineTo(2, 0);
-      perfil.lineTo(2, 4);
-      perfil.lineTo(-2, 4);
-      perfil.closePath();
-      const hueco = new THREE.Path();
-      hueco.moveTo(-0.6, 0);
-      hueco.lineTo(0.6, 0);
-      hueco.lineTo(0.6, 2.2);
-      hueco.lineTo(-0.6, 2.2);
-      hueco.closePath();
-      perfil.holes.push(hueco);
-      const geo = new THREE.ExtrudeGeometry(perfil, { bevelEnabled: false, depth: 0.2 });
-      geo.translate(0, 0, -0.1);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x75716b }));
-    },
-    "wall-straight": () => {
-      const geo = new THREE.BoxGeometry(4, 4, 0.2);
-      geo.translate(0, 2, 0);
-      return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x75716b }));
-    },
-  };
-
-  // --- Plano del motor: única fuente de lo que se ensambla aquí ---
-  // El array de piezas hardcodeado desaparece: POST /api/world/generate dice
-  // qué módulo, dónde, con qué giro, material y tinte. Regenerar = otro fetch
-  // con la semilla del control; el renderer/cámara/luces NO se reinician.
-  // Variante por NOMBRE del material del GLB (ADR-0005); col.material queda
-  // reservado en el contrato hasta que existan sets alternativos. El tinte es
-  // dato del plano: multiplicador RGB por instancia. Compartida por
-  // colocaciones Y entidades (ambas traen el material desde el motor).
-  const reemplazar = (m: Tres.Material, tinte?: [number, number, number]): Tres.Material => {
-    const fabrica = materialesPorNombre.get(m.name);
-    if (!fabrica) return m;
-    // El esmalte del GLB sobrevive a la sustitución en la chapa pintada:
-    // color × albedo texturizado = verde/azul/gris real por máquina. El resto
-    // de sets (concreto, óxido) usan su albedo tal cual, como siempre.
-    const colorBase = m instanceof THREE.MeshStandardMaterial ? m.color.clone() : undefined;
-    m.dispose();
-    const material = fabrica();
-    if (tinte) {
-      material.color.setRGB(tinte[0], tinte[1], tinte[2]);
-    } else if (m.name === "painted-steel" && colorBase) {
-      // El esmalte del GLB se autoró como color de pantalla; convertirlo de
-      // lineal a sRGB antes del multiply conserva el verde/azul/gris real.
-      material.color.copy(colorBase).convertLinearToSRGB();
-    }
-    // AO horneado (COLOR_0): el GLTFLoader marca vertexColors en el material
-    // original; el nuevo material debe conservarlo o perdemos la suciedad de
-    // las grietas — la mitad del realismo.
-    if (m instanceof THREE.MeshStandardMaterial) {
-      material.vertexColors = m.vertexColors;
-    }
-    return material;
-  };
-
-  const cargador = new GLTFLoader();
-  const plantillasGLB = new Map<string, Promise<Tres.Group>>();
-  const geometriasPlantilla = new Set<Tres.BufferGeometry>();
-  const clonarPlantilla = async (url: string): Promise<Tres.Group> => {
-    let promesa = plantillasGLB.get(url);
-    if (!promesa) {
-      promesa = cargador.loadAsync(url).then((gltf) => {
-        gltf.scene.traverse((obj) => {
-          if (obj instanceof THREE.Mesh) geometriasPlantilla.add(obj.geometry);
-        });
-        return gltf.scene;
-      });
-      plantillasGLB.set(url, promesa);
-    }
-    const base = await promesa;
-    const clon = base.clone(true);
-    clon.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
-      obj.material = Array.isArray(obj.material)
-        ? obj.material.map((m: Tres.Material) => m.clone())
-        : obj.material.clone();
-    });
-    return clon;
-  };
   let generacion = 0; // invalida cargas obsoletas si el usuario regenera rápido
   let grupoPlano: Tres.Group | null = null;
   let cronos: number[] = []; // timeouts del modo construir pendientes
 
   // --- Agua y pilotos (Fase 5): el visor ALMACENA la referencia visual, el
-  // motor MANDA el valor. aguaMaterial compartida; un volumen por sala con la
-  // base en y=0 para escalar la altura sin mover el fondo. ---
-  const aguaMaterial = new THREE.MeshStandardMaterial({
-    color: 0x2f6f8f,
-    metalness: 0.05,
-    opacity: 0.62,
-    roughness: 0.12,
-    transparent: true,
-  });
+  // motor MANDA el valor. Un volumen por sala con la base en y=0 para escalar
+  // la altura sin mover el fondo. ---
   const aguas = new Map<string, Tres.Mesh>();
   const pilotos = new Map<string, Tres.MeshStandardMaterial[]>();
   const ALTURA_MAX_AGUA = 3.5; // deja rechufo bajo el techo de 4 m
-
-  const liberarGrupo = (grupo: Tres.Group) => {
-    // Materiales de instancia sí; las geometrías de plantilla y texturas NO
-    // (compartidas entre salas y regeneraciones; se liberan al desmontar).
-    // Las geometrías dinámicas (agua, primitivas de respaldo) sí se liberan.
-    grupo.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        if (!geometriasPlantilla.has(obj.geometry)) obj.geometry.dispose();
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((m) => m.dispose());
-      }
-    });
-  };
 
   const cargarPlano = async () => {
     const mia = ++generacion;
@@ -669,12 +171,7 @@ onMounted(async () => {
         method: "POST",
       });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const plano = (await resp.json()) as {
-        colocaciones: ColocacionPlano[];
-        config?: { deterioro?: number; edad?: number; humedad?: number };
-        entidades?: EntidadPlano[];
-        habitaciones?: HabitacionPlano[];
-      };
+      const plano = (await resp.json()) as PlanoGenerado;
       const deterioroPlano = plano.config?.deterioro ?? 0.65;
       const edadPlano = plano.config?.edad ?? 0;
       const humedadPlano = plano.config?.humedad ?? 0;
@@ -683,125 +180,31 @@ onMounted(async () => {
       uniformeDeterioro.value = factorDeterioro;
       if (cancelled || mia !== generacion) return;
 
-      // Objetivos de cámara derivados del plano (nada hardcodeado).
-      salasVista.clear();
-      entidadesVista.clear();
-      const listaVistas: Vista[] = [
-        { etiqueta: "vista: órbita", valor: "orbita" },
-        { etiqueta: "vista: planta", valor: "planta" },
-      ];
-      let minX = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let minZ = Number.POSITIVE_INFINITY;
-      let maxZ = Number.NEGATIVE_INFINITY;
-      for (const hab of plano.habitaciones ?? []) {
-        const [x0, z0, w, d] = hab.bbox;
-        salasVista.set(hab.id, {
-          centroX: x0 + w / 2,
-          centroZ: z0 + d / 2,
-          radio: Math.max(w, d) / 2,
-        });
-        listaVistas.push({ etiqueta: `sala ${hab.id}`, valor: `sala:${hab.id}` });
-        minX = Math.min(minX, x0);
-        maxX = Math.max(maxX, x0 + w);
-        minZ = Math.min(minZ, z0);
-        maxZ = Math.max(maxZ, z0 + d);
-      }
-      for (const ent of plano.entidades ?? []) {
-        entidadesVista.set(ent.id, { x: ent.posicion[0], y: ent.posicion[1], z: ent.posicion[2] });
-        listaVistas.push({
-          etiqueta: `entidad ${ent.id} · ${ent.tipo}`,
-          valor: `entidad:${ent.id}`,
-        });
-      }
-      limitesPlano = Number.isFinite(minX)
-        ? {
-            centroX: (minX + maxX) / 2,
-            centroZ: (minZ + maxZ) / 2,
-            radio: Math.max(maxX - minX, maxZ - minZ) / 2 + 1.5,
-          }
-        : null;
-      vistas.value = listaVistas;
-      // Regenerar NO recoloca la cámara: en órbita te quedas exactamente
-      // donde estabas; si estabas en un preset, se re-aplica sobre el plano
-      // nuevo (ids de sala estables; una entidad desaparecida deja la cámara
-      // quieta en vez de saltar al encuadre por defecto).
-      if (vistaActiva.value === "planta") {
-        aplicarVista("planta");
-      } else if (vistaActiva.value.startsWith("sala:")) {
-        aplicarVista(vistaActiva.value);
-      } else if (
-        vistaActiva.value.startsWith("entidad:") &&
-        entidadesVista.has(vistaActiva.value.slice(8))
-      ) {
-        aplicarVista(vistaActiva.value);
-      }
+      vistas.value = rigCamaras.actualizarObjetivosPlano(plano, vistaActiva.value);
 
       const grupo = new THREE.Group();
       await Promise.allSettled(
         plano.colocaciones.map(async (col) => {
-          // Capa para el modo construir: 0 suelos · 1 muros · 2 puertas/postes · 3 máquinas
+          const raiz = await modelos.cargarColocacion(col);
+          if (!raiz) return;
           const etapa = capaDeModulo(col.modulo);
-          const colocar = (raiz: Tres.Object3D) => {
-            raiz.position.set(col.posicion[0], col.posicion[1], col.posicion[2]);
-            raiz.rotation.y = col.yaw;
-            raiz.traverse((o) => {
-              if (o instanceof THREE.Mesh) o.userData.etapa = etapa;
-            });
-            grupo.add(raiz);
-            // Luz práctica cálida en cada luminaria: el emisivo del difusor
-            // solo se ve; esta luz es la que moja el hormigón y crea sombra.
-            if (col.modulo === "luz") {
-              const practica = new THREE.PointLight(0xffd2a1, 10, 7, 2);
-              practica.position.set(col.posicion[0], col.posicion[1] - 0.25, col.posicion[2]);
-              grupo.add(practica);
-            }
-          };
-          try {
-            const escena = await clonarPlantilla(`/models/${col.modulo}.glb`);
-            escena.traverse((obj) => {
-              if (!(obj instanceof THREE.Mesh)) return;
-              obj.material = Array.isArray(obj.material)
-                ? obj.material.map((m) => reemplazar(m, col.tinte))
-                : reemplazar(obj.material, col.tinte);
-            });
-            colocar(escena);
-          } catch {
-            const fabricaPrimitiva = primitivas[col.modulo as keyof typeof primitivas];
-            if (!fabricaPrimitiva) {
-              console.warn(`[SceneViewer] módulo sin fallback: ${col.modulo}`);
-              return;
-            }
-            colocar(fabricaPrimitiva());
+          raiz.position.set(col.posicion[0], col.posicion[1], col.posicion[2]);
+          raiz.rotation.y = col.yaw;
+          raiz.traverse((o) => {
+            if (o instanceof THREE.Mesh) o.userData.etapa = etapa;
+          });
+          grupo.add(raiz);
+          if (col.modulo === "luz") {
+            const practica = new THREE.PointLight(0xffd2a1, 10, 7, 2);
+            practica.position.set(col.posicion[0], col.posicion[1] - 0.25, col.posicion[2]);
+            grupo.add(practica);
           }
         }),
       );
 
-      // Entidades: primero su GLB real (generador, bomba, cuadro, depósito);
-      // si el módulo no está todavía, caja placeholder pivada a la base.
-      const cargarEntidad = async (ent: EntidadPlano): Promise<Tres.Object3D> => {
-        try {
-          const escena = await clonarPlantilla(`/models/${ent.tipo}.glb`);
-          escena.traverse((obj) => {
-            if (!(obj instanceof THREE.Mesh)) return;
-            obj.material = Array.isArray(obj.material)
-              ? obj.material.map((m) => reemplazar(m))
-              : reemplazar(obj.material);
-          });
-          return escena;
-        } catch {
-          const caja = cajasPorTipoEntidad[ent.tipo] ?? {
-            color: 0x8f96a3,
-            tam: [0.6, 0.6, 0.6] as [number, number, number],
-          };
-          const geo = new THREE.BoxGeometry(caja.tam[0], caja.tam[1], caja.tam[2]);
-          geo.translate(0, caja.tam[1] / 2, 0);
-          return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: caja.color }));
-        }
-      };
       await Promise.allSettled(
         (plano.entidades ?? []).map(async (ent) => {
-          const raiz = await cargarEntidad(ent);
+          const raiz = await modelos.cargarEntidad(ent);
           raiz.position.set(ent.posicion[0], ent.posicion[1], ent.posicion[2]);
           raiz.rotation.y = ent.yaw;
           raiz.traverse((o) => {
@@ -823,56 +226,21 @@ onMounted(async () => {
       );
 
       if (cancelled || mia !== generacion) {
-        liberarGrupo(grupo); // llegó tarde: nada de ensuciar la escena actual
+        modelos.liberarGrupo(grupo); // llegó tarde: nada de ensuciar la escena actual
         return;
       }
 
-      // --- Volúmenes de agua: uno por sala, geometría de la bbox, altura
-      // controlada luego por el nivel del backend (aplicarMundo). Arrancan
-      // invisibles: el GET del sondeo les dará su sitio real. ---
-      for (const hab of plano.habitaciones ?? []) {
-        const [x0, z0, w, d] = hab.bbox;
-        const geo = new THREE.BoxGeometry(w - 0.05, 1, d - 0.05);
-        geo.translate(0, 0.5, 0); // pivote en la base: escalar y = subir agua
-        const agua = new THREE.Mesh(geo, aguaMaterial);
-        agua.position.set(x0 + w / 2, 0.03, z0 + d / 2);
-        agua.scale.y = 0.001;
-        agua.visible = false;
-        aguas.set(hab.id, agua);
-        grupo.add(agua);
-      }
-
-      // --- Techo/estructura (capa visual): losa de UNA cara visible desde
-      // dentro (desde arriba se culla y no tapa la vista de pájaro) + vigas
-      // metálicas. En `planta` se oculta el grupo entero. Las UVs se escalan
-      // a metros para que el hormigón tesela igual que muros y suelos. ---
-      const techos = new THREE.Group();
-      techos.name = "techos";
-      const materialTecho =
-        materialesPorNombre.get("concrete-rough")?.() ??
-        new THREE.MeshStandardMaterial({ color: 0x626870, roughness: 0.95 });
-      materialTecho.color.setHex(0x8c9299);
-      materialTecho.side = THREE.FrontSide;
-      for (const hab of plano.habitaciones ?? []) {
-        const [x0, z0, w, d] = hab.bbox;
-        const geo = new THREE.PlaneGeometry(w, d);
-        const { uv } = geo.attributes;
-        for (let i = 0; i < uv.count; i++) {
-          uv.setXY(i, uv.getX(i) * w, uv.getY(i) * d); // 1 UV = 1 m (ADR-0003)
-        }
-        geo.rotateX(Math.PI / 2); // normal -Y: visible desde abajo
-        const losa = new THREE.Mesh(geo, materialTecho);
-        losa.position.set(x0 + w / 2, 4.0, z0 + d / 2);
-        losa.userData.etapa = 1;
-        techos.add(losa);
-      }
-      techos.visible = vistaActiva.value !== "planta";
-      grupo.add(techos);
-      grupoTechos = techos;
+      const capas = modelos.agregarCapasHabitaciones(
+        grupo,
+        plano.habitaciones ?? [],
+        bancoMateriales.crearMaterialTecho(),
+      );
+      for (const [id, agua] of capas.aguas) aguas.set(id, agua);
+      rigCamaras.setGrupoTechos(capas.techos, vistaActiva.value);
 
       if (grupoPlano) {
         scene.remove(grupoPlano);
-        liberarGrupo(grupoPlano);
+        modelos.liberarGrupo(grupoPlano);
       }
       grupoPlano = grupo;
       scene.add(grupo);
@@ -922,7 +290,7 @@ onMounted(async () => {
     void cargarPlano();
   };
   llamarConstruir = construir;
-  llamarVista = aplicarVista;
+  llamarVista = rigCamaras.aplicarVista;
 
   // El estado del mundo se REFLEJA: nivel de agua por sala y emisión de los
   // pilotos según lo que dijo el último GET (el lazo de sondeo es del
@@ -965,24 +333,14 @@ onMounted(async () => {
   const resize = () => {
     const w = Math.max(el.clientWidth, 1);
     const h = Math.max(el.clientHeight, 1);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    if (plantaMediaAncho !== null) {
-      const aspecto = w / h;
-      camaraPlanta.left = -plantaMediaAncho;
-      camaraPlanta.right = plantaMediaAncho;
-      camaraPlanta.top = plantaMediaAncho / aspecto;
-      camaraPlanta.bottom = -plantaMediaAncho / aspecto;
-      camaraPlanta.updateProjectionMatrix();
-    }
+    rigCamaras.resize(w, h);
     renderer.setSize(w, h);
   };
   const resizeObserver = new ResizeObserver(resize);
   resizeObserver.observe(el);
 
   renderer.setAnimationLoop(() => {
-    controlesActivos.update();
-    renderer.render(scene, camaraActiva);
+    rigCamaras.render(renderer, scene);
   });
 
   teardown = () => {
@@ -992,8 +350,7 @@ onMounted(async () => {
     for (const c of cronos) globalThis.clearTimeout(c);
     cronos = [];
     renderer.setAnimationLoop(null);
-    controls.dispose();
-    controlesPlanta.dispose();
+    rigCamaras.dispose();
     resizeObserver.disconnect();
     scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.GridHelper) {
@@ -1002,23 +359,9 @@ onMounted(async () => {
         mats.forEach((m) => m.dispose());
       }
     });
-    for (const p of plantillasGLB.values()) {
-      void p
-        .then((g) => {
-          g.traverse((obj) => {
-            if (obj instanceof THREE.Mesh) {
-              obj.geometry.dispose();
-              const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-              mats.forEach((m) => m.dispose());
-            }
-          });
-        })
-        .catch(() => {});
-    }
-    plantillasGLB.clear();
-    geometriasPlantilla.clear();
+    modelos.dispose();
     entorno?.dispose(); // textura PMREM del entorno IBL
-    texturas.forEach((t) => t.dispose()); // compartidas: liberar una vez, al final
+    bancoMateriales.dispose(); // texturas compartidas: liberar una vez, al final
     renderer.dispose();
     renderer.domElement.remove();
   };
@@ -1109,6 +452,7 @@ onBeforeUnmount(() => {
   top: 0.6rem;
   left: 0.6rem;
   z-index: 5;
+  box-sizing: border-box;
   display: flex;
   flex-wrap: wrap;
   align-items: center;

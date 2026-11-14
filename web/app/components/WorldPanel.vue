@@ -29,8 +29,6 @@ const accionables = computed(() =>
   maquinas.value.filter((m) => m.tipo === "bomba" || m.tipo === "generador"),
 );
 
-const nivelDe = (id: string): number => salas.value.find((s) => s.id === id)?.nivelAgua ?? 0;
-
 // La etiqueta del botón la decide el ESTADO del backend, nunca un estado local.
 const puedeActuar = (m: MaquinaVista): boolean =>
   m.estado === "encendida" || m.estado === "apagada";
