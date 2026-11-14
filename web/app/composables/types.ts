@@ -2,6 +2,7 @@
 // panel. El contrato vive en el backend — aquí solo la forma de leerlo.
 
 export interface SalaVista {
+  humedad: number;
   id: string;
   nivelAgua: number;
 }

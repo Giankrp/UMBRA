@@ -2,6 +2,7 @@ package simulation
 
 import (
 	"errors"
+	"math"
 	"testing"
 
 	"github.com/Giankrp/umbra/engine/internal/generator"
@@ -15,7 +16,7 @@ func mundoTest(t *testing.T) *world.Mundo {
 	t.Helper()
 	p := generator.Plano{
 		VersionGenerador: generator.Version,
-		Config:           generator.Config{Semilla: 1, NumHabitaciones: 2},
+		Config:           generator.Config{Semilla: 1, NumHabitaciones: 2, Humedad: 0.2},
 		Habitaciones: []generator.Habitacion{
 			{ID: "h1", Tipo: "sala-de-bombas", BBox: [4]float64{0, 0, 4, 4}},
 			{ID: "h2", Tipo: "almacen", BBox: [4]float64{4, 0, 4, 4}},
@@ -131,6 +132,87 @@ func TestSinFugaNoSubeAgua(t *testing.T) {
 	}
 	if CorrienteDisponible(m) {
 		t.Error("un cuadro eléctrico no puede dar corriente")
+	}
+}
+
+// sinFugas aísla la humedad del aporte de agua para probar la convergencia.
+func sinFugas(m *world.Mundo) *world.Mundo {
+	for id, e := range m.Maquinas {
+		if e.Tipo == TipoFuga {
+			delete(m.Maquinas, id)
+		}
+	}
+	return m
+}
+
+// Humedad v0.2: con la sala anegada, el objetivo es base + 0.5 y un paso de
+// 120 s recorre todo el hueco (tau = 120 s).
+func TestHumedadConvergeAlAgua(t *testing.T) {
+	m := sinFugas(mundoTest(t))
+	s := m.Salas["h1"]
+	s.NivelAgua = 1.0
+	s.Humedad = 0.2
+	if err := Avanzar(m, 120); err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(s.Humedad-0.7) > 1e-9 {
+		t.Errorf("h1 anegada: humedad %v, want 0.7", s.Humedad)
+	}
+	if math.Abs(m.Salas["h2"].Humedad-0.2) > 1e-9 {
+		t.Errorf("h2 seca: humedad %v, want 0.2 (base)", m.Salas["h2"].Humedad)
+	}
+}
+
+// Sin agua, la humedad vuelve a la base de la config.
+func TestHumedadSeSecaSinAgua(t *testing.T) {
+	m := sinFugas(mundoTest(t))
+	s := m.Salas["h1"]
+	s.NivelAgua = 0
+	s.Humedad = 0.9
+	if err := Avanzar(m, 120); err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(s.Humedad-0.2) > 1e-9 {
+		t.Errorf("h1 seca: humedad %v, want 0.2", s.Humedad)
+	}
+}
+
+// Un paso parcial recorre la fracción correspondiente del hueco (60 s = 50%).
+func TestHumedadPasoParcial(t *testing.T) {
+	m := sinFugas(mundoTest(t))
+	s := m.Salas["h1"]
+	s.NivelAgua = 1.0
+	s.Humedad = 0.2
+	if err := Avanzar(m, 60); err != nil {
+		t.Fatal(err)
+	}
+	if math.Abs(s.Humedad-0.45) > 1e-9 {
+		t.Errorf("h1 60 s: humedad %v, want 0.45", s.Humedad)
+	}
+}
+
+// El clamp superior/inferior aguanta bases extremas.
+func TestHumedadClamp(t *testing.T) {
+	m := sinFugas(mundoTest(t))
+	s := m.Salas["h1"]
+	m.Plano.Config.Humedad = 1.0
+	s.NivelAgua = 1.0
+	s.Humedad = 0.99
+	if err := Avanzar(m, 300); err != nil {
+		t.Fatal(err)
+	}
+	if s.Humedad > 1.0 || s.Humedad < 0.0 {
+		t.Errorf("humedad fuera de rango: %v", s.Humedad)
+	}
+
+	m.Plano.Config.Humedad = 0.0
+	s.NivelAgua = 0.0
+	s.Humedad = 0.01
+	if err := Avanzar(m, 300); err != nil {
+		t.Fatal(err)
+	}
+	if s.Humedad > 1.0 || s.Humedad < 0.0 {
+		t.Errorf("humedad fuera de rango: %v", s.Humedad)
 	}
 }
 
@@ -282,7 +364,10 @@ func TestSecuenciaDeterminista(t *testing.T) {
 	}
 	for id, s := range a.Salas {
 		if s.NivelAgua != b.Salas[id].NivelAgua {
-			t.Fatalf("sala %s: %v vs %v — no determinista", id, s.NivelAgua, b.Salas[id].NivelAgua)
+			t.Fatalf("sala %s: agua %v vs %v — no determinista", id, s.NivelAgua, b.Salas[id].NivelAgua)
+		}
+		if s.Humedad != b.Salas[id].Humedad {
+			t.Fatalf("sala %s: humedad %v vs %v — no determinista", id, s.Humedad, b.Salas[id].Humedad)
 		}
 	}
 }

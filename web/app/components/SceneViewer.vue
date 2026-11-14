@@ -95,10 +95,12 @@ const construyendo = ref(false);
 // la siguiente, no a la actual — para grabar el vídeo: ajusta, luego pulsa).
 const velocidad = ref(1);
 // Factor visual de deterioro del complejo (0 = recién pintado, 1 = ruina):
-// 60% deterioro + 40% edad/100 (docs/API.md: "deterioro objetivo" y "años de
-// la instalación"). Se recalcula al cargar cada plano y tiñe/mezcla las
-// máquinas; con la simulación de humedad crecerá en el futuro.
-let factorDeterioro = 0.65;
+// 60% deterioro + 40% edad/100 + 30% humedad media (docs/FRONTEND.md).
+// El uniforme es COMPARTIDO por todas las chapas pintadas: la humedad
+// simulada lo actualiza en vivo sin recrear materiales.
+let factorBase = 0.39;
+let factorDeterioro = factorBase;
+const uniformeDeterioro = { value: factorDeterioro };
 
 // Capa de cámaras (FRONTEND.md): presets de UI sobre LA MISMA escena. Los
 // valores son estado de UI; los objetivos se derivan del plano en el visor.
@@ -446,11 +448,10 @@ onMounted(async () => {
         roughness: 1.0,
         roughnessMap: pinturaRugosidad,
       });
-      const factor = factorDeterioro; // fijado al crear el material (por plano)
       material.onBeforeCompile = (shader) => {
         shader.uniforms.texturaLimpia = { value: pinturaLimpia };
         shader.uniforms.rugosidadLimpia = { value: pinturaLimpiaRugosidad };
-        shader.uniforms.factorDeterioro = { value: factor };
+        shader.uniforms.factorDeterioro = uniformeDeterioro;
         shader.fragmentShader = shader.fragmentShader
           .replace(
             "#include <map_pars_fragment>",
@@ -666,13 +667,16 @@ onMounted(async () => {
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const plano = (await resp.json()) as {
         colocaciones: ColocacionPlano[];
-        config?: { deterioro?: number; edad?: number };
+        config?: { deterioro?: number; edad?: number; humedad?: number };
         entidades?: EntidadPlano[];
         habitaciones?: HabitacionPlano[];
       };
       const deterioroPlano = plano.config?.deterioro ?? 0.65;
       const edadPlano = plano.config?.edad ?? 0;
-      factorDeterioro = Math.min(1, Math.max(0, 0.6 * deterioroPlano + 0.4 * (edadPlano / 100)));
+      const humedadPlano = plano.config?.humedad ?? 0;
+      factorBase = Math.min(1, Math.max(0, 0.6 * deterioroPlano + 0.4 * (edadPlano / 100)));
+      factorDeterioro = Math.min(1, Math.max(0, factorBase + 0.3 * humedadPlano));
+      uniformeDeterioro.value = factorDeterioro;
       if (cancelled || mia !== generacion) return;
 
       // Objetivos de cámara derivados del plano (nada hardcodeado).
@@ -900,6 +904,14 @@ onMounted(async () => {
       for (const mat of pilotos.get(q.id) ?? []) {
         mat.emissiveIntensity = intensidadDeEstado(q.estado, corriente.value);
       }
+    }
+    // La humedad es estado del motor: aquí solo se refleja en el factor
+    // visual compartido (ADR-0001: el visor no inventa reglas).
+    if (salas.value.length > 0) {
+      const humedadMedia =
+        salas.value.reduce((suma, s) => suma + s.humedad, 0) / salas.value.length;
+      factorDeterioro = Math.min(1, Math.max(0, factorBase + 0.3 * humedadMedia));
+      uniformeDeterioro.value = factorDeterioro;
     }
   });
 

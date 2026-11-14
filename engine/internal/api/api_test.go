@@ -258,7 +258,7 @@ func TestGenerarLuegoGetCoherente(t *testing.T) {
 	srv := httptest.NewServer(New())
 	defer srv.Close()
 
-	plano := postGenerar(t, srv.URL, `{"numHabitaciones":3,"semilla":77,"inundacionInicial":0.3}`)
+	plano := postGenerar(t, srv.URL, `{"numHabitaciones":3,"semilla":77,"inundacionInicial":0.3,"humedad":0.25}`)
 
 	resp, err := http.Get(srv.URL + "/api/world")
 	if err != nil {
@@ -286,6 +286,9 @@ func TestGenerarLuegoGetCoherente(t *testing.T) {
 	for _, s := range mundo.Salas {
 		if s.NivelAgua != 0.3 {
 			t.Errorf("sala %s: nivelAgua %v, want 0.3", s.ID, s.NivelAgua)
+		}
+		if s.Humedad != 0.25 {
+			t.Errorf("sala %s: humedad %v, want 0.25", s.ID, s.Humedad)
 		}
 		for _, ma := range mundo.Maquinas {
 			if ma.Sala == s.ID && ma.Estado != "apagada" {

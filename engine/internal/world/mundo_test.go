@@ -10,7 +10,7 @@ func planoDePrueba(t *testing.T, semilla uint64) generator.Plano {
 	t.Helper()
 	cfg, err := generator.Normalizar(generator.Config{
 		Semilla: semilla, NumHabitaciones: 4, TamanioHabitaciones: "medio",
-		Deterioro: 0.4, InundacionInicial: 0.25,
+		Deterioro: 0.4, Humedad: 0.2, InundacionInicial: 0.25,
 	})
 	if err != nil {
 		t.Fatalf("config: %v", err)
@@ -39,6 +39,9 @@ func TestNuevoEstadoInicial(t *testing.T) {
 	for id, s := range m.Salas {
 		if s.NivelAgua != 0.25 {
 			t.Errorf("sala %s: agua %v, want 0.25", id, s.NivelAgua)
+		}
+		if s.Humedad != 0.2 {
+			t.Errorf("sala %s: humedad %v, want 0.2", id, s.Humedad)
 		}
 	}
 	if len(m.Maquinas) != len(p.Entidades) {

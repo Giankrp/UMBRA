@@ -93,7 +93,7 @@ const claseEvento = (codigo: string): string => {
     <div v-show="abierto" class="sys-body">
       <p v-if="errorMundo" class="sys-error">{{ errorMundo }}</p>
       <section>
-        <h3>agua por sala</h3>
+        <h3>agua / humedad por sala</h3>
         <ul class="sys-salas">
           <li v-for="s in salas" :key="s.id">
             <span class="sys-id">{{ nombre(s.id) }}</span>
@@ -101,6 +101,9 @@ const claseEvento = (codigo: string): string => {
               <span class="sys-nivel" :style="{ width: `${Math.round(s.nivelAgua * 100)}%` }" />
             </span>
             <span class="sys-num">{{ Math.round(s.nivelAgua * 100) }}%</span>
+            <span class="sys-hum" :title="`humedad ${Math.round(s.humedad * 100)}%`">
+              h{{ Math.round(s.humedad * 100) }}%
+            </span>
           </li>
         </ul>
       </section>
@@ -288,6 +291,12 @@ const claseEvento = (codigo: string): string => {
   min-width: 2.4rem;
   text-align: right;
   color: #9aa5b1;
+}
+.sys-hum {
+  min-width: 2.3rem;
+  text-align: right;
+  color: #7fb0c4;
+  font-size: 0.7rem;
 }
 .sys-tipo {
   color: #9aa5b1;

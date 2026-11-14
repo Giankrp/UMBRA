@@ -12,7 +12,7 @@ Herramienta de exploración técnica de instalaciones abandonadas: fondo oscuro,
 
 - **Visor central** — el escenario 3D ocupa la mayor parte de la pantalla.
 - **Panel de configuración** — semilla, nº de habitaciones, tipo de instalación, deterioro, humedad inicial (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). *(v0 en la barra del visor: semilla 🎲, salas, deterioro y edad.)*
-- **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua por sala con barra, máquinas accionables con su estado real y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda, `rota` aparece sin botón), y **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba.
+- **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua y humedad por sala, máquinas accionables con su estado real y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda, `rota` aparece sin botón), y **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba.
 - **Controles de simulación** — **v0 implementado**: pausar/reanudar el reloj (congela el sondeo; las acciones siguen disponibles) y **avanzar un paso** de 10 s simulados (solo en pausa), más regenerar. Reiniciar el mundo sin regenerar queda para Fase 6.
 - **Historial** — acontecimientos recientes con su tiempo simulado (catálogo: [SIMULATION.md](./SIMULATION.md); transporte: [API.md](./API.md)). **v0 implementado** dentro del panel de sistemas.
 
@@ -75,7 +75,7 @@ El **identificador lógico es estable** aunque cambie el modelo que lo represent
 
 Añadido en v0.1: `corriente` (la vista la manda el motor) atenúa los pilotos de las máquinas `encendida` sin red (0,8) — se ve la intención sin poder — y el panel muestra el chip de red y la lista de **fugas activas** con su sala.
 
-**Deterioro visual (v0.2 de la capa visual)**: la chapa pintada de las máquinas mezcla en shader `painted-clean` ↔ `painted-steel` con `factor = 0.6·deterioro + 0.4·(edad/100)` leído del **config del plano** (no del estado simulado). Regenerar con otro deterioro recompone los materiales con el nuevo factor; los acentos oxidados (escape, fuga) no dependen de él. El agua todavía no altera el factor: eso llegará con la regla de humedad de la simulación (Fase 6).
+**Deterioro visual (v0.3 de la capa visual)**: la chapa pintada de las máquinas mezcla en shader `painted-clean` ↔ `painted-steel` con `factor = clamp(0.6·deterioro + 0.4·(edad/100) + 0.3·humedad media, 0, 1)`. El deterioro y la edad salen del **config del plano**; la humedad media sale de `GET /api/world` y actualiza un **uniforme compartido** en vivo (no recrea materiales al cambiar el nivel). Regenerar recompone con el nuevo factor; los acentos oxidados (escape, fuga) no dependen de él.
 
 ## Rendimiento visual
 

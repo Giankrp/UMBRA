@@ -2,13 +2,16 @@
 // (docs/SIMULATION.md). Dirección de dependencias ADR-0002: api → simulation →
 // world — este paquete muta el estado de `world` pero `world` no lo conoce.
 //
-// Reglas v0.1 (Fase 5 paso 3 — A+B):
+// Reglas v0.2 (Fase 6):
 //   - Fuga: SOLO las salas con una fuga activa (tipo `fuga`) acumulan agua a
 //     FugaPorSegundo POR FUGA. Las salas secas sin fuga se quedan secas.
 //   - Bombeo: cada bomba `encendida` drena su propia sala a
 //     BombeoPorSegundo, PERO solo si hay corriente (≥1 generador encendido
 //     en el complejo — red global v0, sin cableado espacial).
 //   - Nivel siempre clampeado a [0, 1] (docs/SIMULATION.md: normalizado).
+//   - Humedad: cada sala converge desde `Config.Humedad` hacia
+//     `Config.Humedad + HumedadPorAgua·nivelAgua`, con constante de tiempo
+//     HumedadTauSegundos. El agua moja; el bombeo seca. Sin PRNG ni eventos.
 //
 // Nada de roturas aleatorias ni propagación entre salas todavía: eso pedirá
 // su regla y su test cuando llegue, no se especula ahora.
@@ -27,9 +30,11 @@ import (
 // aquí y el test de determinismo sigue valiendo (mismo estado + mismo dt →
 // mismo resultado).
 const (
-	FugaPorSegundo   = 0.01 // nivel/s por CADA fuga activa (no global)
-	BombeoPorSegundo = 0.02 // cada bomba encendida CON CORRIENTE drena su sala/s
-	DuracionMaxima   = 300  // segundos por tick (techo anti-tick-gigante)
+	FugaPorSegundo     = 0.01  // nivel/s por CADA fuga activa (no global)
+	BombeoPorSegundo   = 0.02  // cada bomba encendida CON CORRIENTE drena su sala/s
+	HumedadPorAgua     = 0.5   // objetivo extra de humedad con la sala anegada
+	HumedadTauSegundos = 120.0 // constante de tiempo hacia el objetivo
+	DuracionMaxima     = 300   // segundos por tick (techo anti-tick-gigante)
 )
 
 // Tipos con papel en las reglas v0.1. Son vocabulario del DOMINIO (la sala
@@ -107,6 +112,16 @@ func Avanzar(m *world.Mundo, segundos int64) error {
 		antes := s.NivelAgua
 		variacion := (float64(fugas[id])*FugaPorSegundo - float64(drenaje[id])*BombeoPorSegundo) * float64(segundos)
 		s.NivelAgua = math.Min(1.0, math.Max(0.0, s.NivelAgua+variacion))
+
+		// Humedad: convergencia determinista hacia el objetivo que fija el
+		// agua. Un paso de HumedadTauSegundos recorre el 100% del hueco; los
+		// pasos cortos avanzan proporcionalmente. Sin PRNG ni orden de maps.
+		objetivoHumedad := math.Min(1.0, math.Max(0.0,
+			m.Plano.Config.Humedad+HumedadPorAgua*s.NivelAgua))
+		pasoHumedad := math.Min(1.0, float64(segundos)/HumedadTauSegundos)
+		s.Humedad = math.Min(1.0, math.Max(0.0,
+			s.Humedad+(objetivoHumedad-s.Humedad)*pasoHumedad))
+
 		// Acontecimientos SOLO en la transición (una vez al cruzar el umbral),
 		// con el tiempo simulado resultante del tick.
 		if s.NivelAgua == 1.0 && antes < 1.0 {

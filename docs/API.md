@@ -37,7 +37,7 @@ Genera una instalación nueva y **reemplaza el mundo activo** (único en el MVP)
 | `tamanioHabitaciones` | string | `"pequeno" \| "medio" \| "grande"` | `"medio"` | Rango de tamaños sobre la retícula de 4 m |
 | `edad` | número | 0–100 | 0 | Años de la instalación |
 | `deterioro` | número | 0–1 | 0 | Deterioro objetivo (machaca materiales/tinte vía PRNG) |
-| `humedad` | número | 0–1 | 0 | Humedad objetivo (prob. de manchas, condensación) |
+| `humedad` | número | 0–1 | 0 | Humedad inicial y base de la simulación; el agua la modula |
 | `inundacionInicial` | número | 0–1 | 0 | Nivel de agua inicial normalizado |
 
 Un campo fuera de rango o mal tipado → `400` con el formato de errores de abajo (`code: "CONFIG_INVALIDA"`).
@@ -98,7 +98,7 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
   "tiempoSimulado": 0,
   "corriente": false,
   "salas": [
-    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3 }
+    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3, "humedad": 0.25 }
   ],
   "maquinas": [
     { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "apagada" },
@@ -112,7 +112,7 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 
 - `tiempoSimulado`: segundos simulados acumulados — avanza solo por `tick`, nunca reloj de pared ([SIMULATION.md](./SIMULATION.md)).
 - `corriente`: `true` si AL MENOS un generador del complejo está `encendida` (red global v0.1; regla de `simulation`, la UI solo la refleja).
-- `nivelAgua` normalizado 0–1 — solo sube en salas con una `fuga` activa (SIMULATION.md "Reglas v0.1"); `estado ∈ {apagada, encendida, rota}`: las transiciones las decide `simulation`; las acciones solo admiten `bomba`/`generador` (`409 ACCION_NO_PERMITIDA` para `fuga`/`deposito`/`cuadro-electrico`).
+- `nivelAgua` y `humedad` normalizados 0–1 — el agua solo sube en salas con una `fuga` activa; la humedad converge hacia `config.humedad + 0.5·nivelAgua` (SIMULATION.md "Reglas v0.2"). `estado ∈ {apagada, encendida, rota}`: las transiciones las decide `simulation`; las acciones solo admiten `bomba`/`generador` (`409 ACCION_NO_PERMITIDA` para `fuga`/`deposito`/`cuadro-electrico`).
 - **404** `SIN_MUNDO` si aún no se ha generado ninguno.
 
 ## POST `/api/world/tick` — avanzar la simulación

@@ -25,13 +25,14 @@ const (
 )
 
 // Sala habitación con su estado dinámico. La geometría estática (bbox, tipo)
-// proviene del plano; NivelAgua es estado del mundo, normalizado 0–1
-// (0 = seca, 1 = anegada; docs/SIMULATION.md).
+// proviene del plano; NivelAgua y Humedad son estado del mundo, normalizados
+// 0–1 (0 = seca/seco, 1 = anegada/saturada; docs/SIMULATION.md).
 type Sala struct {
 	ID        string
 	Tipo      string
 	BBox      [4]float64
 	NivelAgua float64
+	Humedad   float64
 }
 
 // Maquina entidad colocada con su estado lógico. Referencia a la sala por ID
@@ -63,9 +64,10 @@ type Mundo struct {
 }
 
 // Nuevo construye el estado inicial a partir de un plano validado: cada sala
-// nace con el agua de `inundacionInicial` de la config y cada máquina,
-// apagada. Rechaza IDs duplicados o máquinas huérfanas — si un plano llegara
-// así, es un fallo del generador y debe romperse aquí, no propagarse.
+// nace con el agua de `inundacionInicial` y la humedad de `humedad` de la
+// config; cada máquina, apagada. Rechaza IDs duplicados o máquinas huérfanas —
+// si un plano llegara así, es un fallo del generador y debe romperse aquí, no
+// propagarse.
 func Nuevo(p generator.Plano) (*Mundo, error) {
 	m := &Mundo{
 		Plano:           p,
@@ -82,6 +84,7 @@ func Nuevo(p generator.Plano) (*Mundo, error) {
 			Tipo:      h.Tipo,
 			BBox:      h.BBox,
 			NivelAgua: p.Config.InundacionInicial,
+			Humedad:   p.Config.Humedad,
 		}
 	}
 	for _, e := range p.Entidades {
