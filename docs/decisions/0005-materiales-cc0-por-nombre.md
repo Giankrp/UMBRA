@@ -30,9 +30,9 @@ sutil — la elección de sets con más presencia es decisión de arte, no de c�
 mantiene un mapa `materialesPorNombre` (nombre del material dentro del GLB → fábrica de
 `MeshStandardMaterial` con albedo + normal + roughness); cada malla recibe SU instancia
 (el tinte por instancia lo exige), pero las imágenes se cargan una vez por set y comparten
-referencias. Los materiales sin set (`steel-frame`, `test-material`) conservan su material
-plano del GLB. El fallo de carga se degrada en superficie — aviso visible en la barra —
-sin escena rota ([FRONTEND.md](../FRONTEND.md)).
+referencias. Los materiales sin set (`test-material`) conservan su material plano del GLB;
+`steel-frame` ya tiene set propio. El fallo de carga se degrada en superficie — aviso
+visible en la barra — sin escena rota ([FRONTEND.md](../FRONTEND.md)).
 
 Los sets viven en `web/public/textures/<nombre-material>/{albedo,normal,roughness}.jpg`
 (1K JPEG de momento). La escala es la métrica de [ADR-0003](./0003-asset-conventions.md):
@@ -58,10 +58,11 @@ Reglas de aplicación adquiridas:
   color del `MeshStandardMaterial` nuevo (convertido lineal→sRGB para conservar el
   verde/azul/gris autorado); el resto de sets usan su albedo tal cual.
 - **Deterioro visual**: `painted-steel` mezcla en el fragment shader los albedos
-  `painted-clean` ↔ `painted-steel` con `factor = 0.6·deterioro + 0.4·(edad/100)` del
-  config del plano (0 = recién pintado, 1 = ruina). Al regenerar, los materiales se
-  recomponen con el nuevo factor. El agua aún no altera ese factor (fase de simulación
-  de humedad).
+  `painted-clean` ↔ `painted-steel` con
+  `factor = clamp(0.6·deterioro + 0.4·(edad/100) + 0.3·humedad media, 0, 1)`.
+  El deterioro y la edad salen del config del plano; la humedad media se actualiza en
+  vivo desde `GET /api/world` mediante un uniforme compartido, sin recrear materiales.
+  Al regenerar, los materiales se recomponen con el nuevo factor.
 - **AO por vértices**: los assets exportan `COLOR_0` (horneado en Cycles); el visor
   conserva `vertexColors` al sustituir materiales, incluidos los texturizados.
 - **Excepción deliberada al patrón por carpetas**: los calcos (`decal-label`) van

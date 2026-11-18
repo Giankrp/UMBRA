@@ -19,7 +19,7 @@ El catálogo modular (Blender → `.glb` → Three.js) es consumido por tres lad
 | suelo | centro de su cara superior (y=0 = nivel de suelo) |
 | pared / pared con puerta/ventana | centro de su cara inferior (apoya en el suelo) |
 | poste de esquina | centro de su base (apoya en el suelo) |
-| tubería / conducto | centro del tramo / del codo (y = z = 0) |
+| tubería / conducto | centro del tramo; `tuberia-codo` centrado y `tuberia-codo-vertical` con el pivote en la esquina de ejes (el ramal vertical baja 0,3 m) |
 | maquinaria | centro de su base (apoya en el suelo) |
 
 **UVs (enmienda tras el test real del 2026-10-27):** toda primitiva exporta

@@ -19,4 +19,4 @@ La aplicación separa la simulación del mundo (reglas y estado lógico) de su r
 
 - Cambios de estado (ticks, acciones de usuario) fluyen siempre por la API ([API.md](../API.md)) — sin mutaciones locales de estado en el frontend.
 - El determinismo y las restricciones de validez son contrato testable ([SIMULATION.md](../SIMULATION.md)).
-- La ubicación de la generación procedural (TS vs Go) permanece **abierta** ([ARCHITECTURE.md](../ARCHITECTURE.md), decisión 1); cualquiera que sea su resolución no puede violar la fuente de verdad aquí establecida.
+- La ubicación de la generación procedural quedó **resuelta en Go** por [ADR-0006](./0006-generacion-en-motor.md) (2026-10-31); el frontend solo ensambla el plano. Cualquier cambio futuro no puede violar la fuente de verdad aquí establecida.

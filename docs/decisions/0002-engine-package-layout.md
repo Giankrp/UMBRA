@@ -11,7 +11,7 @@ La propuesta inicial de repositorio separaba `internal/entities/` de `internal/w
 - **Sin paquete `entities/`:** los tipos de entidad viven en `internal/world/` junto al estado del mundo (habitaciones + entidades).
 - Reglas permanentes del motor: `api → simulation → world`, con `events` como paquete de tipos consumido por los tres; **`world` nunca importa `simulation`**.
 - Las entidades referencian habitaciones (y cualquier cosa) **por ID, no por punteros** — el estado serializa directo al contrato de `GET /api/world`.
-- `entities/` se extraerá como paquete independiente mediante ADR si `world/` crece de verdad; lo mismo para `generation/` si la generación procedural migra a Go ([ARCHITECTURE.md](../ARCHITECTURE.md), decisión abierta 1).
+- `entities/` se extraerá como paquete independiente mediante ADR si `world/` crece de verdad. La generación se materializó en `internal/generator` con [ADR-0006](./0006-generacion-en-motor.md); la dirección `world → generator` es solo para el tipo `Plano`.
 
 ## Alternativas evaluadas
 
