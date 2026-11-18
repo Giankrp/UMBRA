@@ -40,13 +40,16 @@ func TestFugasGarantizadasYPorRango(t *testing.T) {
 				t.Fatalf("n=%d semilla=%d: %v", n, semilla, err)
 			}
 			fugas := 0
-			maquinasExigidas := 0
+			bombas := 0
+			generadores := 0
 			for _, e := range plano.Entidades {
-				if e.Tipo == "fuga" {
+				switch e.Tipo {
+				case "fuga":
 					fugas++
-				}
-				if e.Tipo == "bomba" || e.Tipo == "generador" {
-					maquinasExigidas++
+				case "bomba":
+					bombas++
+				case "generador":
+					generadores++
 				}
 			}
 			if fugas < 1 || fugas > fugaMaxPorPlano+2 {
@@ -64,12 +67,13 @@ func TestFugasGarantizadasYPorRango(t *testing.T) {
 					t.Fatalf("n=%d semilla=%d: mundo sin sala de bombas", n, semilla)
 				}
 			}
-			// La sustitución de último recurso NUNCA devora una máquina exigida:
-			// toda sala-de-bombas conserva su bomba y toda sala-de-maquinas su
-			// generador (el perfil ya las puso; aquí solo se verifica que la
-			// garantía no las borró).
-			if n >= 2 && maquinasExigidas == 0 {
-				t.Fatalf("n=%d semilla=%d: grafo grande sin una sola máquina exigida", n, semilla)
+			// Garantía global del MVP: todo plano legal tiene generador y
+			// bomba, incluso el mundo de una sola sala (sala-de-maquinas).
+			if bombas == 0 {
+				t.Fatalf("n=%d semilla=%d: plano sin bomba", n, semilla)
+			}
+			if generadores == 0 {
+				t.Fatalf("n=%d semilla=%d: plano sin generador", n, semilla)
 			}
 		}
 	}

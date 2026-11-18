@@ -112,16 +112,17 @@ func prohibidaPara(s *salaColocada, huecos []hueco, g [2]int) bool {
 	return celdasProhibidas(s.rect, huecos)[g]
 }
 
-// colocarFugaEn añade una fuga en la primera celda libre de la sala (orden
-// de barrido, sin sorteo — la garantía es un acto de diseño, no de azar) y
-// marca la celda como ocupada. Devuelve false si la sala está rellena.
-func colocarFugaEn(
-	ents *[]Entidad, s salaColocada, huecos []hueco, ocupadas map[[2]int]bool, n *int,
+// colocarEntidadEn añade una entidad del tipo pedido en la primera celda
+// libre de la sala (orden de barrido, sin sorteo — la garantía es un acto de
+// diseño, no de azar) y marca la celda como ocupada. Devuelve false si la
+// sala está rellena.
+func colocarEntidadEn(
+	ents *[]Entidad, s salaColocada, huecos []hueco, ocupadas map[[2]int]bool, n *int, tipo string,
 ) bool {
 	for _, g := range celdasLibresDe(s, huecos, ocupadas) {
 		*ents = append(*ents, Entidad{
 			ID:         "e" + strconv.Itoa(*n+1),
-			Tipo:       "fuga",
+			Tipo:       tipo,
 			Habitacion: s.id,
 			Posicion:   [3]float64{(float64(g[0]) + 0.5) * reticula, 0, (float64(g[1]) + 0.5) * reticula},
 			Yaw:        0,
@@ -131,6 +132,133 @@ func colocarFugaEn(
 		return true
 	}
 	return false
+}
+
+func colocarFugaEn(
+	ents *[]Entidad, s salaColocada, huecos []hueco, ocupadas map[[2]int]bool, n *int,
+) bool {
+	return colocarEntidadEn(ents, s, huecos, ocupadas, n, "fuga")
+}
+
+// colocarBombaEn se usa en la garantía global de bombeo (una instalación de
+// una sola sala no tiene perfil de sala de bombas, pero el MVP exige bomba).
+func colocarBombaEn(
+	ents *[]Entidad, s salaColocada, huecos []hueco, ocupadas map[[2]int]bool, n *int,
+) bool {
+	return colocarEntidadEn(ents, s, huecos, ocupadas, n, "bomba")
+}
+
+func colocarGeneradorEn(
+	ents *[]Entidad, s salaColocada, huecos []hueco, ocupadas map[[2]int]bool, n *int,
+) bool {
+	return colocarEntidadEn(ents, s, huecos, ocupadas, n, "generador")
+}
+
+// garantizarGeneradorEnPlano garantiza que todo plano tenga al menos un
+// generador. La sala de máquinas suele aportarlo; si una geometría extrema la
+// satura, se coloca en una celda libre o se convierte una entidad opcional.
+func garantizarGeneradorEnPlano(
+	ents *[]Entidad, salas []salaColocada, huecos []hueco, ocupadas map[[2]int]bool, n *int,
+) {
+	for _, e := range *ents {
+		if e.Tipo == "generador" {
+			return
+		}
+	}
+
+	for _, s := range salas {
+		if s.tipo == "sala-de-maquinas" && colocarGeneradorEn(ents, s, huecos, ocupadas, n) {
+			return
+		}
+	}
+	// No ocupar la última celda de una sala de bombas: su reserva es para la
+	// fuga estructural y para que la bomba nunca se quede sin sitio.
+	for _, s := range salas {
+		if s.tipo != "sala-de-bombas" && colocarGeneradorEn(ents, s, huecos, ocupadas, n) {
+			return
+		}
+	}
+	for _, s := range salas {
+		if colocarGeneradorEn(ents, s, huecos, ocupadas, n) {
+			return
+		}
+	}
+
+	for i := range *ents {
+		e := &(*ents)[i]
+		if e.Tipo == "deposito" || e.Tipo == "cuadro-electrico" {
+			e.Tipo = "generador"
+			return
+		}
+	}
+
+	// Último recurso: si hay varias bombas, una pasa a generador.
+	bombas := 0
+	for i := range *ents {
+		if (*ents)[i].Tipo != "bomba" {
+			continue
+		}
+		bombas++
+		if bombas > 1 {
+			(*ents)[i].Tipo = "generador"
+			return
+		}
+	}
+}
+
+// garantizarBombaEnPlano garantiza el mínimo del MVP: todo plano tiene al
+// menos una bomba. Normalmente la sala de bombas ya la aporta; en mundos de
+// una sola sala (sala-de-maquinas) se coloca en una celda libre o se convierte
+// un depósito/cuadro opcional, sin romper la validez ni el determinismo.
+func garantizarBombaEnPlano(
+	ents *[]Entidad, salas []salaColocada, huecos []hueco, ocupadas map[[2]int]bool, n *int,
+) {
+	for _, e := range *ents {
+		if e.Tipo == "bomba" {
+			return
+		}
+	}
+
+	// 1) celda libre: primero la sala de bombas (es su función), después la
+	// de máquinas y, por último, cualquier sala.
+	for _, s := range salas {
+		if s.tipo == "sala-de-bombas" && colocarBombaEn(ents, s, huecos, ocupadas, n) {
+			return
+		}
+	}
+	for _, s := range salas {
+		if s.tipo == "sala-de-maquinas" && colocarBombaEn(ents, s, huecos, ocupadas, n) {
+			return
+		}
+	}
+	for _, s := range salas {
+		if colocarBombaEn(ents, s, huecos, ocupadas, n) {
+			return
+		}
+	}
+
+	// 2) sin celda libre: convertir una entidad opcional en el sitio.
+	for i := range *ents {
+		e := &(*ents)[i]
+		if e.Tipo == "deposito" || e.Tipo == "cuadro-electrico" {
+			e.Tipo = "bomba"
+			return
+		}
+	}
+
+	// 3) último recurso: si hay varios generadores, uno se convierte. Nunca
+	// se deja el plano sin generador.
+	generadores := 0
+	for i := range *ents {
+		if (*ents)[i].Tipo != "generador" {
+			continue
+		}
+		generadores++
+		if generadores > 1 {
+			(*ents)[i].Tipo = "bomba"
+			return
+		}
+	}
 }
 
 // garantizarFugaEnDrenables (Opción 2 — verosimilitud industrial: el agua
@@ -147,8 +275,8 @@ func colocarFugaEn(
 //     de bombeo — sigue existiendo y defiende desde fuera; la receptora
 //     queda marcada como colateral y no exige agua propia.
 //
-// Sin salas de bombeo (mundos de 1–2 salas): garantía genérica — primera
-// celda libre del plano o conversión de decoración; todo plano tiene ≥1 fuga.
+// Sin salas de bombeo (mundo de 1 sala): garantía genérica — primera celda
+// libre del plano o conversión de decoración; todo plano tiene ≥1 fuga.
 // Determinismo: listas ordenadas, sin maps en las decisiones; el pase se
 // repite hasta el punto fijo con cota dura de 4 rondas (terminación
 // garantizada sea cual sea la geometría). Cada estrategia es una closure
@@ -388,6 +516,8 @@ func generarEntidades(salas []salaColocada, huecos []hueco, sec *Secuencia) []En
 			}
 		}
 	}
+	garantizarGeneradorEnPlano(&ents, salas, huecos, ocupadas, &n)
+	garantizarBombaEnPlano(&ents, salas, huecos, ocupadas, &n)
 	garantizarFugaEnDrenables(&ents, salas, huecos, ocupadas, &n)
 	return ents
 }
