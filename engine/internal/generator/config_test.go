@@ -43,8 +43,8 @@ func TestNormalizarRechazaYSeñalaCampo(t *testing.T) {
 		cfg := configValida()
 		caso.mutar(&cfg)
 		_, err := Normalizar(cfg)
-		var ev *ErrorValidacion
-		if !errors.As(err, &ev) {
+		ev, ok := errors.AsType[*ErrorValidacion](err)
+		if !ok {
 			t.Errorf("%s: esperado ErrorValidacion, got %v", caso.nombre, err)
 			continue
 		}

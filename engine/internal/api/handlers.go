@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sort"
+	"slices"
 
 	"github.com/Giankrp/umbra/engine/internal/generator"
 	"github.com/Giankrp/umbra/engine/internal/simulation"
@@ -86,9 +86,8 @@ func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
 
 	normalizada, err := generator.Normalizar(config)
 	if err != nil {
-		var ev *generator.ErrorValidacion
 		campo, mensaje := "", err.Error()
-		if errors.As(err, &ev) {
+		if ev, ok := errors.AsType[*generator.ErrorValidacion](err); ok {
 			campo, mensaje = ev.Campo, ev.Mensaje
 		}
 		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA", mensaje, campo)
@@ -121,7 +120,7 @@ func campoDesconocido(campos map[string]json.RawMessage) (string, bool) {
 	for clave := range campos {
 		claves = append(claves, clave)
 	}
-	sort.Strings(claves)
+	slices.Sort(claves)
 	for _, clave := range claves {
 		if _, valido := camposGeneracion[clave]; !valido {
 			return clave, true
@@ -133,8 +132,7 @@ func campoDesconocido(campos map[string]json.RawMessage) (string, bool) {
 // campoDeError extrae el campo de un error de tipo de encoding/json cuando
 // está disponible; los errores de sintaxis no lo traen.
 func campoDeError(err error) string {
-	var tipo *json.UnmarshalTypeError
-	if errors.As(err, &tipo) {
+	if tipo, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
 		return tipo.Field
 	}
 	return ""
@@ -143,15 +141,13 @@ func campoDeError(err error) string {
 // mensajeErrorJSON traduce los errores habituales del decoder a mensajes
 // descriptivos en español. No expone el texto interno de encoding/json.
 func mensajeErrorJSON(err error) string {
-	var tipo *json.UnmarshalTypeError
-	if errors.As(err, &tipo) {
+	if tipo, ok := errors.AsType[*json.UnmarshalTypeError](err); ok {
 		if tipo.Field != "" {
 			return fmt.Sprintf("el campo %q tiene un tipo inválido; se esperaba %s", tipo.Field, tipo.Type)
 		}
 		return fmt.Sprintf("hay un valor con un tipo inválido; se esperaba %s", tipo.Type)
 	}
-	var sintaxis *json.SyntaxError
-	if errors.As(err, &sintaxis) {
+	if sintaxis, ok := errors.AsType[*json.SyntaxError](err); ok {
 		return fmt.Sprintf("el JSON está mal formado cerca del byte %d", sintaxis.Offset)
 	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {

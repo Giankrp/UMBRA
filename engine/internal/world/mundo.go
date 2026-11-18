@@ -8,7 +8,7 @@ package world
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/Giankrp/umbra/engine/internal/events"
 	"github.com/Giankrp/umbra/engine/internal/generator"
@@ -146,7 +146,7 @@ func (m *Mundo) IDsSalas() []string {
 	for id := range m.Salas {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
+	slices.Sort(ids)
 	return ids
 }
 
@@ -156,6 +156,6 @@ func (m *Mundo) IDsMaquinas() []string {
 	for id := range m.Maquinas {
 		ids = append(ids, id)
 	}
-	sort.Strings(ids)
+	slices.Sort(ids)
 	return ids
 }
