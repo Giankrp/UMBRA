@@ -1,9 +1,9 @@
 // Composable del mundo en vista (Fase 5, paso 2): un único lazo de sondeo
 // — POST /api/world/tick, cuya respuesta ya es la vista — compartido por el
 // visor (que pinta el estado) y el panel (que lo lista y pide acciones).
-// GET /api/world se usa al arrancar y tras una acción. FRONTEND.md: sin
-// llamadas duplicadas por cada cambio pequeño; el estado del backend es la
-// única fuente, aquí no se calcula ninguna regla (ADR-0001).
+// GET /api/world se usa solo al arrancar; tick y acción ya devuelven la vista.
+// FRONTEND.md: sin llamadas duplicadas; el estado del backend es la única
+// fuente, aquí no se calcula ninguna regla (ADR-0001).
 import type { AcontecimientoVista, MaquinaVista, MundoVista, SalaVista } from "~/composables/types";
 
 interface ErrorApi {
@@ -116,8 +116,9 @@ export const useMundoCompartido = () => ({
         errorMundo.value = `en ${id}: ${await mensajeErrorApi(resp)}`;
         return;
       }
-      errorMundo.value = null;
-      await refrescar(); // el reflejo de la acción es inmediato, sin esperar el sondeo
+      // La acción devuelve la misma vista que GET /api/world: se aplica
+      // directamente y no se pide otra lectura.
+      aplicarMundo((await resp.json()) as MundoVista);
     } catch (error) {
       notificarError(error);
     } finally {

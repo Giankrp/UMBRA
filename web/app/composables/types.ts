@@ -50,6 +50,8 @@ export interface EntidadPlano {
 
 export interface HabitacionPlano {
   bbox: [number, number, number, number]; // [x0, z0, w, d] metros
+  danios?: string[];
+  deterioroInicial?: number;
   id: string;
   tipo: string;
 }
