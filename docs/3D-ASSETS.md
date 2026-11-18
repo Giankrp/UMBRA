@@ -29,7 +29,7 @@ Assets **modulares y reutilizables** (no habitaciones completas únicas), materi
 9. Material de hormigón — ✅ set CC0 por nombre de material ([ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md))
 10. Materiales metálicos y pintados — ✅ sets CC0 por nombre: `metal-plate` (acero estructural), `steel-frame` (acero oscuro, marcos), `safety-yellow` (chapa amarilla desgastada, guardas), `painted-steel` / `painted-clean` (chapa pintada desgastada/entera, mezcladas por deterioro) y `steel-rough` (óxido como acento: escape y fuga)
 
-Además de las cuatro máquinas, el catálogo incluye la entidad **`fuga`** (0,5 × 0,5 × 1,1 m): tramo de tubería reventado con bandeja de goteo, brida, abrazaderas y chapa desgarrada — es la que riega las salas en la simulación.
+Además de las cuatro máquinas, el catálogo incluye la entidad **`fuga`** (0,5 × 0,5 × 1,1 m): tramo de tubería reventado con bandeja de goteo, brida, abrazaderas y chapa desgarrada — con `estado: encendida` es la que riega su sala en la simulación.
 
 Las manchas, escombros y variantes avanzadas de deterioro se añaden después (catálogo completo: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
 

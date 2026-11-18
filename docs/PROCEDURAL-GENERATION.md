@@ -12,22 +12,22 @@ Cómo se transforma configuración + semilla en una instalación válida, conect
 
 Tipos de habitación MVP: sala de máquinas · almacén · sala eléctrica · sala de bombas · pasillo · habitación genérica.
 
-## Contrato de configuración — PROVISIONAL v0 (no implementado)
+## Contrato de configuración — v0 implementado
 
 ```json
 {
-  "seed": 12345,
-  "facilityType": "industrial",
-  "roomCount": 6,
-  "roomSize": "medium",
-  "age": 40,
-  "deterioration": 0.65,
-  "humidity": 0.8,
-  "initialFlooding": 0.1
+  "semilla": 12345,
+  "tipoInstalacion": "industrial",
+  "numHabitaciones": 6,
+  "tamanioHabitaciones": "medio",
+  "edad": 40,
+  "deterioro": 0.65,
+  "humedad": 0.8,
+  "inundacionInicial": 0.1
 }
 ```
 
-Todos los parámetros se **validan y normalizan antes de generar**: nada fuera de rango y no se confía jamás en que el frontend envíe datos válidos (principio de validación en límites: [AGENTS.md](../AGENTS.md)).
+`semilla` y `numHabitaciones` son obligatorios (`semilla` se rechaza si la clave no está presente, aunque su valor sea 0); el resto toma los defaults del contrato. `tamanioHabitaciones` acepta `"pequeno"`, `"medio"` o `"grande"`. Todos los parámetros se **validan y normalizan antes de generar**: nada fuera de rango y no se confía jamás en que el frontend envíe datos válidos (principio de validación en límites: [AGENTS.md](../AGENTS.md)). El contrato HTTP exacto vive en [API.md](./API.md).
 
 ## Pipeline (8 pasos)
 
@@ -35,9 +35,9 @@ Todos los parámetros se **validan y normalizan antes de generar**: nada fuera d
 2. **Posiciones**, evitando solapamientos y conexiones imposibles.
 3. **Dimensiones** compatibles con los módulos arquitectónicos disponibles.
 4. **Conexiones** con puertas/aperturas donde dos habitaciones conectadas se encuentren.
-5. **Ensamblaje** de módulos: suelos, paredes, techos, puertas, estructura.
+5. **Ensamblaje** de módulos: suelos, paredes, puertas y postes. El techo es una capa **solo visual** del visor y no viaja en el plano ni en la API ([FRONTEND.md](./FRONTEND.md)).
 6. **Objetos**: entidades y decoración según el tipo de habitación.
-7. **Deterioro inicial**: condiciones de partida de humedad, daños y efectos.
+7. **Deterioro inicial**: humedad de partida, tintes por deterioro/edad e inundación inicial en las salas con `fuga`. Los daños y efectos avanzados son post-MVP y no se inventan como datos del plano.
 8. **Resultado**: plano estructurado que el ensamblador convierte en escena Three.js.
 
 ## Catálogo de módulos (canónico)
@@ -51,7 +51,7 @@ Todos los parámetros se **validan y normalizan antes de generar**: nada fuera d
 
 No hace falta tenerlas todas antes de programar: el primer escenario puede usar primitivas geométricas (conjunto mínimo exigible: [3D-ASSETS.md](./3D-ASSETS.md)).
 
-**Colocables v6 del generador** (perfiles por tipo de sala en `engine/internal/generator/entidades.go`; dimensiones y pivotes: [ADR-0003](./decisions/0003-asset-conventions.md)): `generador` (sala de máquinas), `bomba` (sala de bombas), `cuadro-electrico` (sala eléctrica — listada arriba en Infraestructura), `deposito` (almacén/generic — arriba en Infraestructura) y **`fuga`** — la rotura de tubería que riega su sala, en dos sabores: **estructural** (toda sala de bombeo lleva la suya, doctrina Opción 2: el agua nace donde el edificio previó defensa) y **decorativa** (0–1 en sala de máquinas, almacén, pasillo y genéricas, **tope global 2** — caos verdadero: no se puede parar, no existe aún la regla de reparación). **Ley de reparto v3**: en mundos de ≥2 salas la última es siempre sala de bombas (`tipoDeSala` en grafo.go) y un pase de reparación degrada/promueve tipos si una bomba nace saturada por E4 — ningún mundo mediano es puro desastre, y siempre hay ≥1 inundación frenable. **Reserva de celda**: en la sala de bombeo las máquinas ceden la última celda libre a la fuga — la bomba se sortea primero y jamás es invadida. `versionGenerador` = **v6**: además de las entidades, el pase `colocarInstalaciones` coloca módulos de servicio — una **luz** centrada a 3,6 m en todas las salas y una **tubería contextual** SOLO en salas con bomba o generador (no almacenes, eléctricas, genéricas ni pasillos). La esquina se elige por cercanía a la máquina (cada sala distinta, no siempre la suroeste) y el conjunto no tiene ramales muertos: `tuberia-vertical` (bajante 2,6 m) → `tuberia-codo-vertical` (giro vertical→horizontal, bridas conectadas) → `tuberia-recta` de 2 m por la pared más larga, a 2,9 m de altura. Margen 0,17 m a la pared para que la abrazadera muerda la cara interior del muro.
+**Colocables v6 del generador** (perfiles por tipo de sala en `engine/internal/generator/entidades.go`; dimensiones y pivotes: [ADR-0003](./decisions/0003-asset-conventions.md)): `generador` (sala de máquinas), `bomba` (sala de bombas), `cuadro-electrico` (sala eléctrica — listada arriba en Infraestructura), `deposito` (almacén/generic — arriba en Infraestructura) y **`fuga`** — la rotura de tubería que riega su sala, en dos sabores: **estructural** (toda sala de bombeo lleva la suya, doctrina Opción 2: el agua nace donde el edificio previó defensa) y **decorativa** (0–1 en sala de máquinas, almacén, pasillo y genéricas, **tope global 2** — caos verdadero: no se puede parar, no existe aún la regla de reparación). **Ley de reparto**: en mundos de ≥2 salas la última es siempre sala de bombas (`tipoDeSala` en grafo.go) y un pase de reparación degrada/promueve tipos si una bomba nace saturada por E4 — ningún mundo mediano es puro desastre, y siempre hay ≥1 inundación frenable. **Reserva de celda**: en la sala de bombeo las máquinas ceden la última celda libre a la fuga — la bomba se sortea primero y jamás es invadida. `versionGenerador` = **v6**: además de las entidades, el pase `colocarInstalaciones` coloca módulos de servicio — una **luz** centrada a 3,6 m en todas las salas y una **tubería contextual** SOLO en salas con bomba o generador (no almacenes, eléctricas, genéricas ni pasillos). La esquina se elige por cercanía a la máquina (cada sala distinta, no siempre la suroeste) y el conjunto no tiene ramales muertos: `tuberia-vertical` (bajante 2,6 m) → `tuberia-codo-vertical` (giro vertical→horizontal, bridas conectadas) → `tuberia-recta` de 2 m por la pared más larga, a 2,9 m de altura. Margen 0,17 m a la pared para que la abrazadera muerda la cara interior del muro. Además, todo plano garantiza al menos un **generador** y una **bomba**: si los perfiles/geometría no los producen (por ejemplo, un mundo de una sola sala), una pasada determinista coloca la máquina que falta en una celda libre o convierte un depósito/cuadro opcional.
 
 ### Convención de ensamblaje sobre la retícula
 

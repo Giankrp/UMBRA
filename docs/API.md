@@ -2,15 +2,15 @@
 
 ## Propósito y alcance
 
-Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: BORRADOR — implementados `GET /api/health` y `POST /api/world/generate` (v0: límite, validación y plano provisional de una habitación fija; el generador real llega en los micro-pasos siguientes de la Fase 3); el resto no está implementado.** Los esquemas de los demás endpoints se fijarán antes de cada integración y este documento se actualizará entonces. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
+Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: contrato vigente.** Están implementados `GET /api/health`, `POST /api/world/generate`, `GET /api/world`, `POST /api/world/tick` y `POST /api/entities/{id}/action`. `POST /api/world/reset` sigue aplazado: `generate` ya reemplaza el mundo activo. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
 
 ## General
 
 - JSON sobre HTTP; servidor local durante desarrollo; sin autenticación en el MVP.
 - **Un único mundo activo en memoria** (MVP). Persistencia y múltiples mundos: decisión abierta ([ARCHITECTURE.md](./ARCHITECTURE.md)).
-- Las solicitudes que modifican estado se ejecutan **de forma segura y ordenada**: dos peticiones concurrentes nunca deben corromper el mundo (errores de escritura o incoherencias). Mecanismo (decidido al implementar la Fase 4): el `api` es el único dueño del mundo activo; toda lectura/sustitución pasa por su mutex (serialización en el handler). El futuro `simulation` se ejecuta bajo el mismo cuello de botella intencional.
+- Las solicitudes que modifican estado se ejecutan **de forma segura y ordenada**: dos peticiones concurrentes nunca deben corromper el mundo (errores de escritura o incoherencias). El `api` es el único dueño del mundo activo: las lecturas, los ticks, las acciones y la sustitución final del puntero pasan por su mutex. La construcción del plano (`Normalizar` + `GenerarPlano` + `world.Nuevo`) se hace fuera del mutex para no bloquear el mundo actual; dos `generate` concurrentes pueden calcularse en paralelo, pero el reemplazo final es atómico y el mundo resultante es exactamente uno de los dos.
 
-## Endpoints (propuestos, no implementados)
+## Endpoints
 
 | Método | Ruta | Descripción |
 |---|---|---|
@@ -19,9 +19,9 @@ Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, erro
 | GET | `/api/world` | Estado actual del mundo — **implementado (v0: tiempo, salas con agua, máquinas con estado)** |
 | POST | `/api/world/tick` | Avanza la simulación un nº controlado de segundos simulados — **implementado (v0)** |
 | POST | `/api/entities/{id}/action` | Ejecuta una acción permitida sobre una entidad (p. ej., activar/desactivar bomba) — **implementado (v0: encender/apagar)** |
-| POST | `/api/world/reset` | Aplazado: `POST /api/world/generate` YA reemplaza el mundo activo; el endpoint separata no aporta nada mientras no exista persistencia |
+| POST | `/api/world/reset` | Aplazado: `POST /api/world/generate` YA reemplaza el mundo activo; el endpoint separado no aporta nada mientras no exista persistencia |
 
-Pueden simplificarse si el primer prototipo necesita menos. Toda adición/cambio se refleja **antes** en este documento ([AGENTS.md](../AGENTS.md) §8).
+Toda adición o cambio de contrato se refleja **antes** en este documento ([AGENTS.md](../AGENTS.md) §8).
 
 ## POST `/api/world/generate` — contrato del plano v0
 
@@ -31,14 +31,14 @@ Genera una instalación nueva y **reemplaza el mundo activo** (único en el MVP)
 
 | Campo | Tipo | Rango | Defecto | Significado |
 |---|---|---|---|---|
-| `semilla` | entero | ≥ 0 | obligatorio | Semilla del PRNG determinista |
+| `semilla` | entero | ≥ 0 | obligatorio (la ausencia se rechaza) | Semilla del PRNG determinista |
 | `tipoInstalacion` | string | `"industrial"` (MVP) | `"industrial"` | Tipo de instalación |
 | `numHabitaciones` | entero | 1–16 | obligatorio | Nº de habitaciones a generar |
 | `tamanioHabitaciones` | string | `"pequeno" \| "medio" \| "grande"` | `"medio"` | Rango de tamaños sobre la retícula de 4 m |
-| `edad` | número | 0–100 | 0 | Años de la instalación |
+| `edad` | entero | 0–100 | 0 | Años de la instalación |
 | `deterioro` | número | 0–1 | 0 | Deterioro objetivo (machaca materiales/tinte vía PRNG) |
 | `humedad` | número | 0–1 | 0 | Humedad inicial y base de la simulación; el agua la modula |
-| `inundacionInicial` | número | 0–1 | 0 | Nivel de agua inicial normalizado |
+| `inundacionInicial` | número | 0–1 | 0 | Nivel de agua inicial de las salas con `fuga`; las salas sin fuga nacen secas |
 
 Un campo fuera de rango o mal tipado → `400` con el formato de errores de abajo (`code: "CONFIG_INVALIDA"`).
 
@@ -67,7 +67,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 - `material`: nombre del set CC0 (compartido por nombre, [ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md)); puede omitirse si el módulo no lleva.
 - `tinte`: `[r, g, b]` multiplicador RGB 0.5–1.5 (números del PRNG según deterioro/edad); opcional.
 - `modulo` incluye desde v4 las **instalaciones de servicio**: `luz` (una por sala, techo) y `tuberia-recta`/`tuberia-codo-vertical`/`tuberia-vertical` (instalación contextual: solo en salas con bomba o generador, en la esquina más cercana a la máquina, bajante → codo → tramo; nunca pasillos). Son módulos estáticos, sin estado simulado.
-- `entidades`: máquinas colocadas (pipeline paso 6): perfiles por tipo de sala sorteados por el PRNG — sala-de-maquinas 1–2 generadores (+0–1 depósito), almacén 1–3 depósitos, sala-electrica 1–2 cuadros, sala-de-bombas 1–2 bombas (+0–1 depósito), pasillo 0. `id` único, posición SIEMPRE dentro del rectángulo de su sala (auto-validado). Su ESTADO simulado (encendida/rota) es de la Fase 4 ([SIMULATION.md](./SIMULATION.md)).
+- `entidades`: máquinas colocadas (pipeline paso 6): perfiles por tipo de sala sorteados por el PRNG — sala-de-maquinas 1–2 generadores (+0–1 depósito), almacén 1–3 depósitos, sala-electrica 1–2 cuadros, sala-de-bombas 1–2 bombas (+0–1 depósito), pasillo 0. `id` único, posición SIEMPRE dentro del rectángulo de su sala (auto-validado). El estado simulado (`apagada`/`encendida`/`rota`) vive en `world`/`simulation` ([SIMULATION.md](./SIMULATION.md)); las `fuga` nacen `encendidas` y no se accionan. Además, hay una garantía global de al menos un generador y una bomba por plano (ver nota de implementación).
 
 ```json
 "entidades": [
@@ -81,9 +81,9 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 { "error": { "code": "CONFIG_INVALIDA", "message": "deterioro debe estar entre 0 y 1", "campo": "deterioro" } }
 ```
 
-**Concurrencia:** la generación reemplaza el mundo activo bajo el mutex del handler — dos `generate` concurrentes se serializan (decidida y probada con `-race`; ver "General").
+**Concurrencia:** la construcción del plano se computa fuera del mutex; la sustitución final del puntero activo es atómica. Dos `generate` concurrentes no corrompen el mundo y el estado final es exactamente el de uno de ellos (probado con `-race`; ver "General").
 
-**Nota (Fase 4 en curso):** el límite decodifica, rechaza campos desconocidos, valida/normaliza la config y responde el plano con la forma exacta de arriba, **y materializa el mundo activo** con él. `generator.GenerarPlano` honra **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si alguno se violara). Pendientes: reglas de simulación y acontecimientos (micro-pasos 3–4), tipos funcionales y variantes de material.
+**Nota de implementación:** el límite decodifica, rechaza campos desconocidos, exige `semilla`, valida/normaliza la config, responde el plano con la forma exacta de arriba **y materializa el mundo activo** con él. `generator.GenerarPlano` honra **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si se violara). Todo plano legal garantiza al menos un **generador**, una **bomba** y una **fuga**: si la geometría deja a la sala de máquinas sin generador o a la instalación sin bomba, una pasada determinista coloca la máquina que falta en una celda libre (o convierte un depósito/cuadro opcional). Las reglas y los acontecimientos de simulación están implementados en `simulation`/`events` (v0.2); las variantes de material siguen pendientes.
 
 ## GET `/api/world` — estado del mundo activo v0
 
@@ -98,11 +98,13 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
   "tiempoSimulado": 0,
   "corriente": false,
   "salas": [
-    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3, "humedad": 0.25 }
+    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3, "humedad": 0.25 },
+    { "id": "h2", "tipo": "sala-de-bombas", "bbox": [8, 0, 4, 4], "nivelAgua": 1.0, "humedad": 0.75 }
   ],
   "maquinas": [
     { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "apagada" },
-    { "id": "e2", "tipo": "fuga", "sala": "h2", "posicion": [6.0, 0, 2.0], "yaw": 1.5707963, "estado": "apagada" }
+    { "id": "e2", "tipo": "fuga", "sala": "h1", "posicion": [6.0, 0, 2.0], "yaw": 1.5707963, "estado": "encendida" },
+    { "id": "e3", "tipo": "fuga", "sala": "h2", "posicion": [10.0, 0, 2.0], "yaw": 1.5707963, "estado": "encendida" }
   ],
   "acontecimientos": [
     { "tiempo": 120, "codigo": "sala-anegada", "sala": "h2", "mensaje": "la sala alcanza el nivel máximo de agua" }
@@ -111,14 +113,14 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 ```
 
 - `tiempoSimulado`: segundos simulados acumulados — avanza solo por `tick`, nunca reloj de pared ([SIMULATION.md](./SIMULATION.md)).
-- `corriente`: `true` si AL MENOS un generador del complejo está `encendida` (red global v0.1; regla de `simulation`, la UI solo la refleja).
-- `nivelAgua` y `humedad` normalizados 0–1 — el agua solo sube en salas con una `fuga` activa; la humedad converge hacia `config.humedad + 0.5·nivelAgua` (SIMULATION.md "Reglas v0.2"). `estado ∈ {apagada, encendida, rota}`: las transiciones las decide `simulation`; las acciones solo admiten `bomba`/`generador` (`409 ACCION_NO_PERMITIDA` para `fuga`/`deposito`/`cuadro-electrico`).
+- `corriente`: `true` si AL MENOS un generador del complejo está `encendida` (red global v0; regla de `simulation`, la UI solo la refleja).
+- `nivelAgua` y `humedad` normalizados 0–1 — las salas sin `fuga` nacen secas; `inundacionInicial` solo se aplica a las salas con `fuga`. El agua solo sube en salas con una fuga `encendida`; la humedad converge hacia `config.humedad + 0.5·nivelAgua` (SIMULATION.md "Reglas v0.2"). `estado ∈ {apagada, encendida, rota}`: las `fuga` nacen `encendida` (rotura activa) y no son accionables; las transiciones de bombas/generadores las decide `simulation`. Las acciones solo admiten `bomba`/`generador` (`409 ACCION_NO_PERMITIDA` para `fuga`/`deposito`/`cuadro-electrico`).
 - **404** `SIN_MUNDO` si aún no se ha generado ninguno.
 
 ## POST `/api/world/tick` — avanzar la simulación
 
 - Cuerpo: `{"segundos": N}` entero; N ≤ 0 o > 300 → `400 TIEMPO_INVALIDO` con `campo: "segundos"` **y el mundo no se muta** (rechazo antes de tocar estado). Sin mundo → `404 SIN_MUNDO`.
-- **200**: la MISMA vista que `GET /api/world` ya actualizada (el cliente no vuelve a pedir: la respuesta del tick ES el estado nuevo). Reglas aplicadas: docs/SIMULATION.md "Reglas v0".
+- **200**: la MISMA vista que `GET /api/world` ya actualizada (el cliente no vuelve a pedir: la respuesta del tick ES el estado nuevo). Reglas aplicadas: docs/SIMULATION.md "Reglas v0.2".
 
 ```json
 { "error": { "code": "TIEMPO_INVALIDO", "message": "segundos debe estar entre 1 y 300", "campo": "segundos" } }
@@ -127,7 +129,7 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 ## POST `/api/entities/{id}/action` — accionar una máquina
 
 - Cuerpo: `{"accion": "encender" | "apagar"}`. Idempotente.
-- Códigos: `200` con la vista actualizada · `404 ENTIDAD_NO_ENCONTRADA` (`campo:"id"`) · `400 ACCION_INVALIDA` (`campo:"accion"`) · `409 ACCION_NO_PERMITIDA` si la máquina está `rota` (todavía no la rompe nada; el código existe para cuando exista la regla) · `404 SIN_MUNDO`.
+- Códigos: `200` con la vista actualizada · `404 ENTIDAD_NO_ENCONTRADA` (`campo:"id"`) · `400 ACCION_INVALIDA` (`campo:"accion"`) · `409 ACCION_NO_PERMITIDA` si la entidad no es accionable (`fuga`, `deposito`, `cuadro-electrico`) o la máquina está `rota` (todavía no la rompe nada; el código existe para cuando exista la regla) · `404 SIN_MUNDO`.
 
 ## Obligaciones del contrato
 
@@ -135,20 +137,23 @@ Esquemas de solicitud/respuesta y tipos de datos · campos obligatorios vs opcio
 
 **La API no acepta datos inválidos silenciosamente**; todo se valida y normaliza en el límite (configuración: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
 
-Formato de errores (orientativo; la lista canónica de códigos se definirá con la primera implementación):
+Formato de errores (`campo` se incluye cuando el límite puede identificar el campo; los errores de sintaxis JSON no lo tienen):
 
 ```json
 {
   "error": {
-    "code": "INVALID_TIME_STEP",
-    "message": "The simulation time step must be positive."
+    "code": "TIEMPO_INVALIDO",
+    "message": "segundos debe estar entre 1 y 300",
+    "campo": "segundos"
   }
 }
 ```
 
+Códigos actuales: `CONFIG_INVALIDA`, `FALLO_GENERACION`, `SIN_MUNDO`, `TIEMPO_INVALIDO`, `ENTIDAD_NO_ENCONTRADA`, `ACCION_INVALIDA`, `ACCION_NO_PERMITIDA`, `FALLO_SIMULACION`.
+
 ## Uso por el frontend
 
-- `generate` / `reset` → el motor devuelve el **plano** y el frontend lo ensambla — la sincronización plano/mundo ya no existe como problema: ambos nacen del mismo generador ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
+- `generate` → el motor devuelve el **plano** y el frontend lo ensambla — la sincronización plano/mundo ya no existe como problema: ambos nacen del mismo generador ([ADR-0006](./decisions/0006-generacion-en-motor.md)). `reset` está aplazado.
 - `tick` / acciones → el frontend recibe estado + acontecimientos y actualiza lo visual sin recalcular reglas ([ADR-0001](./decisions/0001-go-authoritative-simulation.md)).
 - `GET /api/world` → única fuente para paneles de sistemas, agua, estados de entidades e historial.
 
