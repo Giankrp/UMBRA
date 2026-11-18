@@ -14,7 +14,7 @@ UMBRA es una aplicación web interactiva para **generar, explorar y simular ento
 2. **Visualización 3D** — inspección del entorno en tiempo real desde el navegador.
 3. **Simulación ambiental** — el lugar evoluciona por averías, fugas, agua, humedad y fallos eléctricos.
 
-El contrato de generación permite ajustar tipo de instalación, nº de habitaciones, edad, deterioro, humedad y semilla sin necesitar Blender: los algoritmos combinan las piezas y configuran las condiciones iniciales (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). La barra v0 del visor expone semilla, nº de salas, deterioro y edad; tipo, humedad e inundación inicial están disponibles en la API y se incorporarán a la UI cuando el alcance lo pida.
+El contrato de generación permite ajustar tipo de instalación, nº de habitaciones, edad, deterioro, humedad y semilla sin necesitar Blender: los algoritmos combinan las piezas y configuran las condiciones iniciales (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). La barra v0 del visor expone semilla, nº de salas, deterioro y edad; los controles de tipo, humedad e inundación inicial quedan para una fase posterior de controles de usuario y, mientras tanto, están disponibles por API.
 
 **Diferenciador:** el mundo no es una imagen estática — tiene **estructura, estado y evolución temporal**. Ejemplo: bomba sin electricidad con fuga activa → el agua se acumula, la humedad sube, se registran acontecimientos. El escenario responde a sus propias condiciones.
 
@@ -52,7 +52,7 @@ Motor de videojuegos completo · sustituto de Blender · simulador de fluidos ex
 - [x] Instrucciones de instalación y ejecución.
 - [ ] Demo presentable a terceros (vídeo local listo; falta URL pública).
 
-**Estado 2026-11-18:** MVP funcional; la demo pública es el único punto pendiente de esta lista.
+**Estado 2026-11-18:** MVP funcional; la demo pública es el único punto pendiente de esta lista. La Fase 6 mantiene además las averías y la optimización de assets como trabajo de pulido.
 
 Ni exactitud física ni cientos de modelos para cumplirlo. Ejecución por fases: [ROADMAP.md](./ROADMAP.md).
 

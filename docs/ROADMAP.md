@@ -19,7 +19,7 @@ Dependencia: cada fase se apoya en la anterior. Fase 1–2 construyen la base t�
 
 ## Funciones opcionales (semanas extra — nunca retrasan el MVP)
 
-Guardar/cargar configuraciones · snapshots del mundo · reproducción de una simulación · comparación de estados · más tipos de instalaciones · exportación de escenas a Blender · navegación en primera persona · sistema de deterioro más complejo · persistencia con SQLite. La **capa de cámaras** (presets `planta`, `sala` y `entidad`) ya está implementada en la Fase 5 y se especifica en [FRONTEND.md](./FRONTEND.md); la primera persona sigue siendo opcional. Cualquier ampliación de presets pasa por [ARCHITECTURE.md](./ARCHITECTURE.md) (decisiones abiertas) y ADR si aplica.
+Guardar/cargar configuraciones · snapshots del mundo · reproducción de una simulación · comparación de estados · más tipos de instalaciones · exportación de escenas a Blender · navegación en primera persona · controles de configuración completos (tipo, humedad e inundación inicial) · sistema de deterioro más complejo · persistencia con SQLite. La **capa de cámaras** (presets `planta`, `sala` y `entidad`) ya está implementada en la Fase 5 y se especifica en [FRONTEND.md](./FRONTEND.md); la primera persona sigue siendo opcional. Cualquier ampliación de presets pasa por [ARCHITECTURE.md](./ARCHITECTURE.md) (decisiones abiertas) y ADR si aplica.
 
 ## Entregable de presentación (portfolio)
 

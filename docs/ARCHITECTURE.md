@@ -32,7 +32,7 @@ Sin dependencias nuevas sin justificación ([AGENTS.md](../AGENTS.md) §3, §11)
 
 ## Flujo de datos
 
-**Generación** (creación/regeneración): config validada + semilla → generador del plano → edificio estructurado (habitaciones, conexiones, ensamblaje, objetos) → escena Three.js. Pipeline y validaciones: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). El motor genera el plano y lo devuelve como JSON; el frontend solo lo ensambla ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
+**Generación** (creación/regeneración): config validada + semilla → generador del plano → edificio estructurado (habitaciones, conexiones, ensamblaje, objetos y deterioro inicial por sala) → escena Three.js. Pipeline y validaciones: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). El motor genera el plano y lo devuelve como JSON; el frontend solo lo ensambla ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
 
 **Simulación** (bucle): petición de tick o acción sobre entidad → Go valida y avanza Δt → nuevo estado + acontecimientos → el frontend los refleja (agua, indicadores, materiales) sin recalcular reglas. Contrato: [API.md](./API.md); reglas del motor: [SIMULATION.md](./SIMULATION.md).
 
@@ -48,7 +48,7 @@ Regla transversal: la simulación es **independiente del framerate y de la cáma
 
 Estas decisiones no bloquean el prototipo funcional ([ROADMAP.md](./ROADMAP.md)); se resuelven cuando la necesidad sea demostrada y se documentan en `decisions/`.
 
-## Organización del repositorio (propuesta del MVP)
+## Organización actual del repositorio
 
 `docs/` documentación (comandos de ejecución: [DEVELOPMENT.md](./DEVELOPMENT.md)) · `assets/` fuentes y modelos (`blender/`, `models/`) · `engine/` Go (`cmd/umbra`, `internal/{generator,world,simulation,events,api}`) · `web/` Nuxt (`app/`, `public/models/`) · `justfile` recetas de desarrollo (`just --list`). Sin crear paquetes vacíos "para completar el árbol": cada directorio aparece cuando tenga contenido real.
 
