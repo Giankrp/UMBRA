@@ -7,11 +7,26 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 
 	"github.com/Giankrp/umbra/engine/internal/generator"
 	"github.com/Giankrp/umbra/engine/internal/simulation"
 	"github.com/Giankrp/umbra/engine/internal/world"
 )
+
+// Campos admitidos en POST /api/world/generate (docs/API.md). El chequeo se
+// hace aquí para poder devolver un error descriptivo en español sin depender
+// del texto de encoding/json.
+var camposGeneracion = map[string]struct{}{
+	"semilla":             {},
+	"tipoInstalacion":     {},
+	"numHabitaciones":     {},
+	"tamanioHabitaciones": {},
+	"edad":                {},
+	"deterioro":           {},
+	"humedad":             {},
+	"inundacionInicial":   {},
+}
 
 // respuestaSalud es el cuerpo de GET /api/health (docs/API.md).
 type respuestaSalud struct {
@@ -41,14 +56,23 @@ func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
 	// que la clave exista en el JSON.
 	var campos map[string]json.RawMessage
 	if err := json.Unmarshal(cuerpo, &campos); err != nil {
-		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA",
-			fmt.Sprintf("cuerpo JSON inválido: %v", err), "")
+		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA", mensajeErrorJSON(err), "")
 		return
 	}
-	if _, presente := campos["semilla"]; !presente {
+	if campo, ok := campoDesconocido(campos); ok {
 		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA",
-			"semilla es obligatoria", "semilla")
+			fmt.Sprintf("campo desconocido: %q", campo), campo)
 		return
+	}
+	for _, requerido := range []string{"semilla", "numHabitaciones"} {
+		if _, presente := campos[requerido]; !presente {
+			mensaje := fmt.Sprintf("%s es obligatorio", requerido)
+			if requerido == "semilla" {
+				mensaje = "semilla es obligatoria"
+			}
+			escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA", mensaje, requerido)
+			return
+		}
 	}
 
 	var config generator.Config
@@ -56,7 +80,7 @@ func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&config); err != nil {
 		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA",
-			fmt.Sprintf("cuerpo JSON inválido: %v", err), campoDeError(err))
+			mensajeErrorJSON(err), campoDeError(err))
 		return
 	}
 
@@ -90,14 +114,50 @@ func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, plano)
 }
 
+// campoDesconocido devuelve, en orden léxico para que el error sea estable,
+// la primera clave que no pertenece al contrato de generación.
+func campoDesconocido(campos map[string]json.RawMessage) (string, bool) {
+	claves := make([]string, 0, len(campos))
+	for clave := range campos {
+		claves = append(claves, clave)
+	}
+	sort.Strings(claves)
+	for _, clave := range claves {
+		if _, valido := camposGeneracion[clave]; !valido {
+			return clave, true
+		}
+	}
+	return "", false
+}
+
 // campoDeError extrae el campo de un error de tipo de encoding/json cuando
-// está disponible; los errores de sintaxis o de campo desconocido no lo traen.
+// está disponible; los errores de sintaxis no lo traen.
 func campoDeError(err error) string {
 	var tipo *json.UnmarshalTypeError
 	if errors.As(err, &tipo) {
 		return tipo.Field
 	}
 	return ""
+}
+
+// mensajeErrorJSON traduce los errores habituales del decoder a mensajes
+// descriptivos en español. No expone el texto interno de encoding/json.
+func mensajeErrorJSON(err error) string {
+	var tipo *json.UnmarshalTypeError
+	if errors.As(err, &tipo) {
+		if tipo.Field != "" {
+			return fmt.Sprintf("el campo %q tiene un tipo inválido; se esperaba %s", tipo.Field, tipo.Type)
+		}
+		return fmt.Sprintf("hay un valor con un tipo inválido; se esperaba %s", tipo.Type)
+	}
+	var sintaxis *json.SyntaxError
+	if errors.As(err, &sintaxis) {
+		return fmt.Sprintf("el JSON está mal formado cerca del byte %d", sintaxis.Offset)
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		return "el JSON está incompleto"
+	}
+	return "el cuerpo no contiene un JSON válido"
 }
 
 // estado responde el mundo activo (GET /api/world, docs/API.md). Sin mundo

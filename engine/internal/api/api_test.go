@@ -241,6 +241,9 @@ func TestGenerarRechazaTipoIncorrectoConCampo(t *testing.T) {
 	if cuerpo.Error.Code != "CONFIG_INVALIDA" || cuerpo.Error.Campo != "semilla" {
 		t.Errorf("error: got %+v, want CONFIG_INVALIDA con campo semilla", cuerpo.Error)
 	}
+	if !strings.Contains(cuerpo.Error.Message, "tipo inválido") {
+		t.Errorf("mensaje poco descriptivo: %q", cuerpo.Error.Message)
+	}
 }
 
 func TestGenerarRechazaCuerpoRotoYCamposDesconocidos(t *testing.T) {
