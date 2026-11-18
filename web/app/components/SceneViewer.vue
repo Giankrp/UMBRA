@@ -15,8 +15,8 @@ import type * as Tres from "three";
 import type { PlanoGenerado, VistaCamara } from "~/composables/types";
 import { capaDeModulo, crearGestorModelos } from "~/utils/scene/modelos";
 import { crearBancoMateriales, intensidadDeEstado } from "~/utils/scene/materiales";
+import { mensajeErrorApi, useMundoCompartido } from "~/composables/useMundoCompartido";
 import { crearRigCamaras } from "~/utils/scene/camaras";
-import { useMundoCompartido } from "~/composables/useMundoCompartido";
 
 // El estado del mundo lo porta el composable compartido (un solo lazo de
 // sondeo para visor y panel): useMundoCompartido.
@@ -170,7 +170,7 @@ onMounted(async () => {
         headers: { "Content-Type": "application/json" },
         method: "POST",
       });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      if (!resp.ok) throw new Error(await mensajeErrorApi(resp));
       const plano = (await resp.json()) as PlanoGenerado;
       const deterioroPlano = plano.config?.deterioro ?? 0.65;
       const edadPlano = plano.config?.edad ?? 0;

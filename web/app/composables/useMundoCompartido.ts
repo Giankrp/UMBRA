@@ -1,18 +1,34 @@
 // Composable del mundo en vista (Fase 5, paso 2): un único lazo de sondeo
-// — POST /api/world/tick + GET /api/world — compartido por el visor (que
-// pinta el estado) y el panel (que lo lista y pide acciones). FRONTEND.md:
-// sin llamadas duplicadas por cada cambio pequeño; el estado del backend es
-// la única fuente, aquí no se calcula ninguna regla (ADR-0001).
+// — POST /api/world/tick, cuya respuesta ya es la vista — compartido por el
+// visor (que pinta el estado) y el panel (que lo lista y pide acciones).
+// GET /api/world se usa al arrancar y tras una acción. FRONTEND.md: sin
+// llamadas duplicadas por cada cambio pequeño; el estado del backend es la
+// única fuente, aquí no se calcula ninguna regla (ADR-0001).
 import type { AcontecimientoVista, MaquinaVista, MundoVista, SalaVista } from "~/composables/types";
 
-// Estado vivo del último GET /api/world.
+interface ErrorApi {
+  code?: string;
+  campo?: string;
+  message?: string;
+}
+
+// Mensaje canónico del motor: { error: { code, message, campo } } (docs/API.md).
+// Si el cuerpo no es el esperado, queda el código HTTP como último recurso.
+export const mensajeErrorApi = async (resp: Response): Promise<string> => {
+  const cuerpo = (await resp.json().catch(() => null)) as { error?: ErrorApi } | null;
+  const error = cuerpo?.error;
+  if (!error?.message) return `HTTP ${resp.status}`;
+  return error.campo ? `${error.message} (campo: ${error.campo})` : error.message;
+};
+
+// Estado vivo de la última vista recibida (tick o GET /api/world).
 const salas = ref<SalaVista[]>([]);
 const maquinas = ref<MaquinaVista[]>([]);
 const acontecimientos = ref<AcontecimientoVista[]>([]);
 // Corriente: la red global del complejo la DECIDE el motor (la vista la
 // trae); aquí solo se refleja.
 const corriente = ref(false);
-// Pausa del RELOJ de simulación (estado de UI): congela el sondeo; las
+// Pausa del RELOJ de simulación (estado de UI): congela el tick; las
 // acciones del usuario siguen permitidas y refrescan el estado. Reanudar
 // devuelve el ritmo normal (10 s simulados / 2 s reales).
 const pausado = ref(false);
@@ -31,16 +47,19 @@ const notificarError = (error: unknown): void => {
   console.warn(`[mundo] sondeo interrumpido: ${errorMundo.value}`);
 };
 
-const refrescar = async (): Promise<void> => {
-  const resp = await fetch("/api/world");
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const m = (await resp.json()) as MundoVista;
+const aplicarMundo = (m: MundoVista): void => {
   salas.value = m.salas;
   corriente.value = m.corriente;
   maquinas.value = m.maquinas;
   acontecimientos.value = m.acontecimientos;
   tiempoSimulado.value = m.tiempoSimulado;
   errorMundo.value = null;
+};
+
+const refrescar = async (): Promise<void> => {
+  const resp = await fetch("/api/world");
+  if (!resp.ok) throw new Error(await mensajeErrorApi(resp));
+  aplicarMundo((await resp.json()) as MundoVista);
 };
 
 // El RELOJ del mundo lo mueve el motor; aquí solo se pide avanzar y se mira.
@@ -55,12 +74,15 @@ const avanzar = async (): Promise<void> => {
   if (enVuelo) return; // un mundo lento no se apila sobre sí mismo
   enVuelo = true;
   try {
-    await fetch("/api/world/tick", {
+    const resp = await fetch("/api/world/tick", {
       body: JSON.stringify({ segundos: PASO_SEGUNDOS }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
     });
-    await refrescar();
+    if (!resp.ok) throw new Error(await mensajeErrorApi(resp));
+    // El tick devuelve la misma vista que GET /api/world: no hace falta
+    // volver a pedirla (docs/API.md).
+    aplicarMundo((await resp.json()) as MundoVista);
   } catch (error) {
     notificarError(error);
   } finally {
@@ -90,9 +112,8 @@ export const useMundoCompartido = () => ({
         method: "POST",
       });
       if (!resp.ok) {
-        // El error del motor es dato: se muestra tal cual (docs/API.md).
-        const cuerpo = (await resp.json().catch(() => null)) as { error?: string } | null;
-        errorMundo.value = `en ${id}: ${cuerpo?.error ?? `HTTP ${resp.status}`}`;
+        // El error del motor es dato: se muestra su `message` canónico.
+        errorMundo.value = `en ${id}: ${await mensajeErrorApi(resp)}`;
         return;
       }
       errorMundo.value = null;
@@ -130,7 +151,9 @@ export const useMundoCompartido = () => ({
   errorMundo,
   // Fugas del mundo en vista: las salas que riegan (el panel las lista; la
   // regla de dónde sube el agua la manda el motor, no esto).
-  fugas: computed(() => maquinas.value.filter((m) => m.tipo === "fuga")),
+  fugas: computed(() =>
+    maquinas.value.filter((m) => m.tipo === "fuga" && m.estado === "encendida"),
+  ),
   maquinas,
   pausado,
   salas,
