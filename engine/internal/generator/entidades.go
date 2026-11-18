@@ -3,8 +3,8 @@ package generator
 import "strconv"
 
 // Entidades del plano (pipeline paso 6 de docs/PROCEDURAL-GENERATION.md, en
-// su versión de COLOCACIÓN: quién vive en cada sala y dónde, aún sin estado
-// simulado — eso es la Fase 4).
+// su versión de COLOCACIÓN: quién vive en cada sala y dónde; el estado
+// simulado vive en `world`/`simulation`).
 
 // Perfil por tipo de sala: para cada tipo de entidad, un rango de celdas de
 // recuento [min, max] sorteado por sala con el PRNG. No es un reparto

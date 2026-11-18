@@ -3,6 +3,7 @@ package generator
 import (
 	"fmt"
 	"math"
+	"slices"
 )
 
 // Geometría pactada de la retícula (docs/PROCEDURAL-GENERATION.md,
@@ -14,14 +15,48 @@ const (
 	yawLateral = math.Pi / 2    // losa perpendicular a X (corre sobre Z)
 )
 
+// catalogoDanios son los efectos iniciales que puede declarar una sala en el
+// plano. Son datos de presentación/simulación futura, no geometría.
+var catalogoDanios = []string{"humedad", "grietas", "oxido", "escombros"}
+
+// deterioroDeSala sortea el deterioro inicial de una sala a partir del
+// deterioro/edad globales y la semilla. Es determinista: cada sala consume
+// exactamente un flotante y, si procede, sus daños.
+func deterioroDeSala(cfg Config, sec *Secuencia) (float64, []string) {
+	base := math.Min(1, cfg.Deterioro+0.2*float64(cfg.Edad)/100)
+	amplitud := 0.2 * math.Max(cfg.Deterioro, float64(cfg.Edad)/100)
+	nivel := base + (sec.Flotante()*2-1)*amplitud
+	nivel = math.Round(math.Min(1, math.Max(0, nivel))*10000) / 10000
+
+	maxDanios := 0
+	switch {
+	case nivel >= 0.6:
+		maxDanios = 2
+	case nivel >= 0.25:
+		maxDanios = 1
+	}
+	cantidad := 0
+	if maxDanios > 0 {
+		cantidad = sec.EnteroEntre(0, maxDanios)
+	}
+	danios := make([]string, 0, cantidad)
+	for len(danios) < cantidad {
+		danio := catalogoDanios[sec.EnteroEntre(0, len(catalogoDanios)-1)]
+		if !slices.Contains(danios, danio) {
+			danios = append(danios, danio)
+		}
+	}
+	return nivel, danios
+}
+
 // GenerarPlano construye el plano a partir de una config YA normalizada (es
 // responsabilidad del límite HTTP haber llamado a Normalizar; nunca se genera
 // sobre datos sin validar).
 //
-// Pipeline honrado hasta ahora (docs/PROCEDURAL-GENERATION.md): 1 grafo + 2
-// posiciones + 3 dimensiones (grafo.go) + 4 conexiones (huecos) + 5 ensamblaje
-// (derivar) + 6 colocación de entidades (entidades.go) + 7 deterioro inicial
-// (tintes). Pendiente: estado simulado de entidades (Fase 4).
+// Pipeline honrado (docs/PROCEDURAL-GENERATION.md): 1 grafo + 2 posiciones +
+// 3 dimensiones (grafo.go) + 4 conexiones (huecos) + 5 ensamblaje (derivar) +
+// 6 colocación de entidades (entidades.go) + 7 deterioro inicial (tintes y
+// datos por sala). El estado simulado vive en `world`/`simulation`.
 func GenerarPlano(cfg Config) (Plano, error) {
 	sec := NuevaSecuencia(cfg.Semilla)
 
@@ -32,6 +67,7 @@ func GenerarPlano(cfg Config) (Plano, error) {
 
 	habs := make([]Habitacion, 0, len(salas))
 	for _, s := range salas {
+		deterioro, danios := deterioroDeSala(cfg, sec)
 		habs = append(habs, Habitacion{
 			ID:   s.id,
 			Tipo: s.tipo,
@@ -39,6 +75,8 @@ func GenerarPlano(cfg Config) (Plano, error) {
 				float64(s.rect.x) * reticula, float64(s.rect.z) * reticula,
 				float64(s.rect.w) * reticula, float64(s.rect.d) * reticula,
 			},
+			DeterioroInicial: deterioro,
+			Danios:           danios,
 		})
 	}
 

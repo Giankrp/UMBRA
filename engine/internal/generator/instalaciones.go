@@ -13,7 +13,7 @@ import "math"
 //   - tuberia-codo-vertical: pivote en la esquina de ejes; el ramal vertical
 //     baja 0,3 m y el horizontal sale +X 0,3 m — ambas bridas se conectan.
 //
-// Reglas v0.3 (v6):
+// Reglas v0.3 (v7):
 //   - Una luz por sala, centrada en la bbox y colgada a `alturaLuz` (los
 //     platones quedan a ~3,95 m, bajo el techo de 4 m).
 //   - Tubería SOLO en salas con bomba o generador (no en almacenes, salas

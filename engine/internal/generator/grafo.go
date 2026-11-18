@@ -84,8 +84,8 @@ func rangoCeldas(tamanio string) (int, int) {
 	}
 }
 
-// tiposSala rota determinísticamente por índice; la asignación por simulación
-// (tipos funcionales reales) es de la Fase 4.
+// tiposSala rota determinísticamente por índice y la ley de reparto reparte
+// los tipos funcionales; el estado simulado vive en `world`/`simulation`.
 var tiposSala = []string{"sala-de-maquinas", "almacen", "sala-electrica", "sala-de-bombas", "pasillo", "habitacion-generica"}
 
 // tipoDeSala: rotación por índice con una LEY de reparto (v3): en mundos de

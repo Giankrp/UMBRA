@@ -308,6 +308,44 @@ func TestTinteDentroDeBanda(t *testing.T) {
 	}
 }
 
+// El deterioro inicial es dato de plano por sala: dentro de rango, con daños
+// conocidos y sin inventarlos cuando el config no tiene deterioro ni edad.
+func TestDeterioroInicialPorSala(t *testing.T) {
+	cfg := configBase(t)
+	cfg.NumHabitaciones = 6
+	cfg.Deterioro = 0.8
+	cfg.Edad = 60
+	plano, err := GenerarPlano(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range plano.Habitaciones {
+		if h.DeterioroInicial < 0 || h.DeterioroInicial > 1 {
+			t.Errorf("sala %s: deterioroInicial %v fuera de [0,1]", h.ID, h.DeterioroInicial)
+		}
+		if h.Danios == nil {
+			t.Errorf("sala %s: danios debe ser [] no nil", h.ID)
+		}
+		for _, danio := range h.Danios {
+			if !esDanioValido(danio) {
+				t.Errorf("sala %s: daño desconocido %q", h.ID, danio)
+			}
+		}
+	}
+
+	cfg0 := configBase(t)
+	cfg0.Deterioro, cfg0.Edad = 0, 0
+	limpio, err := GenerarPlano(cfg0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range limpio.Habitaciones {
+		if h.DeterioroInicial != 0 || len(h.Danios) != 0 {
+			t.Errorf("sala %s sin deterioro configurado: %v %v", h.ID, h.DeterioroInicial, h.Danios)
+		}
+	}
+}
+
 // Garantía estructural del suelo 2×2 + tope de 3 puertas: una sala de bombas
 // con TRES puertas en celdas distintas conserva al menos una celda libre y
 // SIEMPRE recibe su bomba obligatoria (la estrella que rompió la semilla 5).
@@ -500,7 +538,7 @@ func TestEntidadesNuncaFrenteAPuerta(t *testing.T) {
 	}
 }
 
-// Fase 6 (v6): instalación contextual — tubería SOLO en salas con bomba o
+// Fase 6 (v7): instalación contextual — tubería SOLO en salas con bomba o
 // generador, en la esquina más cercana a esa máquina y sin ramales muertos
 // (bajante → codo vertical→horizontal → tramo). Una luz por sala, siempre.
 func TestInstalacionesPorSala(t *testing.T) {

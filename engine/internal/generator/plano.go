@@ -16,17 +16,21 @@ type Plano struct {
 
 // Habitacion rectángulo en planta. BBox = [x0, z0, w, d] en metros, esquina
 // sobre la retícula de 4 m; el interior enrasado a la línea (convención).
+// DeterioroInicial (0–1) y Danios son datos de partida generados por el PRNG;
+// la simulación podrá evolucionarlos más adelante.
 type Habitacion struct {
-	ID   string     `json:"id"`
-	Tipo string     `json:"tipo"`
-	BBox [4]float64 `json:"bbox"`
+	ID               string     `json:"id"`
+	Tipo             string     `json:"tipo"`
+	BBox             [4]float64 `json:"bbox"`
+	DeterioroInicial float64    `json:"deterioroInicial"`
+	Danios           []string   `json:"danios"`
 }
 
 // Colocacion una instancia de módulo del catálogo. Posición = centro del
 // borde + desplazamiento exterior pactado; Yaw en radianes alrededor de Y
 // (pivotes: docs/decisions/0003-asset-conventions.md). Material es la variante
 // de superficie (set CC0 por nombre, ADR-0005); Tinte el multiplicador RGB
-// de la pieza (números del PRNG según deterioro/edad — Fase 3 en curso).
+// de la pieza, generado por el PRNG según deterioro/edad.
 type Colocacion struct {
 	Modulo     string     `json:"modulo"`
 	Habitacion string     `json:"habitacion"`
@@ -37,8 +41,8 @@ type Colocacion struct {
 }
 
 // Entidad máquina u objeto colocado (generador, bomba, cuadro eléctrico,
-// depósito…). En v0 solo existe su COLOCACIÓN (pipeline paso 6); el estado
-// simulado llega con la Fase 4.
+// depósito…). El plano solo lleva su colocación; el estado simulado vive en
+// `world`/`simulation`.
 type Entidad struct {
 	ID         string     `json:"id"`
 	Tipo       string     `json:"tipo"`

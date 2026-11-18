@@ -8,7 +8,26 @@ import (
 // validar es la red de seguridad que promete PROCEDURAL-GENERATION.md: si el
 // plano violara un invariante, lo DECIMOS (error → 500 en el límite), jamás
 // sale una escena rota en silencio.
+func esDanioValido(danio string) bool {
+	for _, valido := range catalogoDanios {
+		if danio == valido {
+			return true
+		}
+	}
+	return false
+}
+
 func validar(p Plano, huecos []hueco) error {
+	for _, h := range p.Habitaciones {
+		if h.DeterioroInicial < 0 || h.DeterioroInicial > 1 {
+			return fmt.Errorf("habitación %s: deterioroInicial fuera de [0,1]: %v", h.ID, h.DeterioroInicial)
+		}
+		for _, danio := range h.Danios {
+			if !esDanioValido(danio) {
+				return fmt.Errorf("habitación %s: daño desconocido %q", h.ID, danio)
+			}
+		}
+	}
 	for i := range p.Habitaciones {
 		for j := i + 1; j < len(p.Habitaciones); j++ {
 			a := rectFromBBox(p.Habitaciones[i].BBox)
