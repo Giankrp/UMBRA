@@ -12,11 +12,11 @@ Herramienta de exploración técnica de instalaciones abandonadas: fondo oscuro,
 
 - **Visor central** — el escenario 3D ocupa la mayor parte de la pantalla.
 - **Panel de configuración** — semilla, nº de habitaciones, tipo de instalación, deterioro, humedad inicial (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). *(v0 en la barra del visor: semilla 🎲, salas, deterioro y edad.)*
-- **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua y humedad por sala, máquinas accionables con su estado real y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda, `rota` aparece sin botón), y **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba.
-- **Controles de simulación** — **v0 implementado**: pausar/reanudar el reloj (congela el sondeo; las acciones siguen disponibles) y **avanzar un paso** de 10 s simulados (solo en pausa), más regenerar. Reiniciar el mundo sin regenerar queda para Fase 6.
+- **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua y humedad por sala, máquinas accionables con su estado real y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda), y **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba. Una máquina `rota` conserva el botón, deshabilitado y con la etiqueta `rota`.
+- **Controles de simulación** — **v0 implementado**: pausar/reanudar el reloj (congela el tick; las acciones siguen disponibles) y **avanzar un paso** de 10 s simulados (solo en pausa), más regenerar. Reiniciar el mundo sin regenerar queda para Fase 6.
 - **Historial** — acontecimientos recientes con su tiempo simulado (catálogo: [SIMULATION.md](./SIMULATION.md); transporte: [API.md](./API.md)). **v0 implementado** dentro del panel de sistemas.
 
-Un solo lazo de sondeo alimenta visor y panel (`composables/useMundoCompartido.ts`): POST tick + GET world cada 2 s reales, compartido, sin duplicar llamadas. Tras una acción la UI re-lee el mundo de inmediato (sin esperar al sondeo). Errores del motor: se muestran en el panel con el mensaje canónico de `docs/API.md`, nunca estados inventados.
+Un solo lazo de sondeo alimenta visor y panel (`composables/useMundoCompartido.ts`): cada 2 s reales hace `POST /api/world/tick` y aplica directamente la vista que devuelve; `GET /api/world` se usa al arrancar y tras una acción, sin duplicar la llamada del tick. Errores del motor: se muestra el `message` canónico de `docs/API.md` (incluido el `campo` cuando aplica), nunca estados inventados.
 
 ## Comportamiento de la interfaz (estricto)
 
@@ -34,7 +34,7 @@ Ciclo de vida con Nuxt (SSR):
 - Un único renderizador: nada de crear renderizadores nuevos en cada actualización reactiva.
 - Al desmontar el componente: dispose de geometrías, materiales y texturas de su propiedad.
 
-Cámara: perspectiva con `OrbitControls` (MVP actual: órbita libre con amortiguación, zoom y pan). La navegación en primera persona es funcionalidad futura ([ROADMAP.md](./ROADMAP.md), opcional).
+Cámara: perspectiva con `OrbitControls` para la vista de órbita (amortiguación, zoom y pan), más los presets `planta`, `sala` y `entidad` descritos abajo. La navegación en primera persona es funcionalidad futura ([ROADMAP.md](./ROADMAP.md), opcional).
 
 ### Capa de cámaras (v0 implementada — Fase 5 cerrada)
 
@@ -71,7 +71,7 @@ maquina.estado       → piloto emissivo del GLB (materiales `pilot-*`):
 tiempoSimulado       → etiqueta `t+N s` en la barra del visor (reloj del motor).
 ```
 
-El visor sondea el mundo cada 2 s reales (un `POST /api/world/tick` de 10 s simulados + `GET /api/world`) y aplica el estado sin recompone la escena; si el motor cae, el sondeo degrada en silencio (un `console.warn`, no spam) y la geometría sigue viva.
+El visor sondea el mundo cada 2 s reales con un `POST /api/world/tick` de 10 s simulados; la respuesta ya es la vista y se aplica sin recomponer la escena. `GET /api/world` se usa al arrancar y después de una acción. Si el motor cae, el sondeo degrada en silencio (un `console.warn`, no spam) y la geometría sigue viva.
 
 El **identificador lógico es estable** aunque cambie el modelo que lo representa. Al recibir estado nuevo, se actualizan modelos, indicadores, nivel de agua y luces **sin re-simular nada localmente** ([ADR-0001](./decisions/0001-go-authoritative-simulation.md)).
 

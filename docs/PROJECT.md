@@ -14,7 +14,7 @@ UMBRA es una aplicación web interactiva para **generar, explorar y simular ento
 2. **Visualización 3D** — inspección del entorno en tiempo real desde el navegador.
 3. **Simulación ambiental** — el lugar evoluciona por averías, fugas, agua, humedad y fallos eléctricos.
 
-El usuario ajusta parámetros (tipo de instalación, nº de habitaciones, edad, deterioro, humedad, semilla) sin necesitar Blender: los algoritmos combinan las piezas y configuran las condiciones iniciales (contrato de configuración: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
+El contrato de generación permite ajustar tipo de instalación, nº de habitaciones, edad, deterioro, humedad y semilla sin necesitar Blender: los algoritmos combinan las piezas y configuran las condiciones iniciales (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). La barra v0 del visor expone semilla, nº de salas, deterioro y edad; tipo, humedad e inundación inicial están disponibles en la API y se incorporarán a la UI cuando el alcance lo pida.
 
 **Diferenciador:** el mundo no es una imagen estática — tiene **estructura, estado y evolución temporal**. Ejemplo: bomba sin electricidad con fuga activa → el agua se acumula, la humedad sube, se registran acontecimientos. El escenario responde a sus propias condiciones.
 
@@ -34,23 +34,25 @@ Motor de videojuegos completo · sustituto de Blender · simulador de fluidos ex
 
 ## MVP — definición canónica (todos los puntos requeridos)
 
-- [ ] Repositorio organizado y documentado.
-- [ ] Servidor HTTP funcional en Go.
-- [ ] Interfaz web operativa en Nuxt.
-- [ ] Three.js renderiza un entorno tridimensional.
-- [ ] La escena usa modelos exportados desde Blender.
-- [ ] Genera varias habitaciones conectadas.
-- [ ] Semilla reproducible.
-- [ ] El usuario puede regenerar el escenario.
-- [ ] El mundo contiene generador, bomba y fuga.
-- [ ] La bomba depende del estado eléctrico.
-- [ ] El agua aumenta con fuga y bombeo insuficiente.
-- [ ] Simulación por pasos temporales controlados.
-- [ ] El visor refleja el estado real del backend.
-- [ ] Historial de acontecimientos.
-- [ ] Pruebas para las reglas principales.
-- [ ] Instrucciones de instalación y ejecución.
-- [ ] Demo presentable a terceros.
+- [x] Repositorio organizado y documentado.
+- [x] Servidor HTTP funcional en Go.
+- [x] Interfaz web operativa en Nuxt.
+- [x] Three.js renderiza un entorno tridimensional.
+- [x] La escena usa modelos exportados desde Blender.
+- [x] Genera varias habitaciones conectadas.
+- [x] Semilla reproducible.
+- [x] El usuario puede regenerar el escenario.
+- [x] El mundo contiene generador, bomba y fuga.
+- [x] La bomba depende del estado eléctrico.
+- [x] El agua aumenta con fuga y bombeo insuficiente.
+- [x] Simulación por pasos temporales controlados.
+- [x] El visor refleja el estado real del backend.
+- [x] Historial de acontecimientos.
+- [x] Pruebas para las reglas principales.
+- [x] Instrucciones de instalación y ejecución.
+- [ ] Demo presentable a terceros (vídeo local listo; falta URL pública).
+
+**Estado 2026-11-18:** MVP funcional; la demo pública es el único punto pendiente de esta lista.
 
 Ni exactitud física ni cientos de modelos para cumplirlo. Ejecución por fases: [ROADMAP.md](./ROADMAP.md).
 

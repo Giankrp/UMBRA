@@ -10,17 +10,17 @@ Motor independiente, determinista y discreto que evoluciona el estado lógico de
 
 Tiempo simulado · estado eléctrico · estado de generadores · estado de bombas · fugas · **nivel de agua por habitación** · humedad · entidades · acontecimientos recientes · historial.
 
-Cada **habitación**: ID único, tipo funcional, posición, dimensiones, conexiones, deterioro, humedad y contenido. Tipos disponibles: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). Los modelos internos de Go no tienen por qué coincidir con las estructuras visuales del frontend.
+Cada **habitación** tiene ID único, tipo funcional, bbox, nivel de agua y humedad. Las conexiones se materializan como una `wall-door` en el plano y no se duplican como estado; el deterioro de v0 es global (config) + tintes, no un campo por sala. Tipos disponibles: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). Los modelos internos de Go no tienen por qué coincidir con las estructuras visuales del frontend.
 
-Una **entidad** (generador, bomba, tubería, fuga, luz, sensor, depósito) tiene propiedades físicas/visuales y un **estado lógico independiente de su modelo 3D** (mapeo visual: [FRONTEND.md](./FRONTEND.md)).
+Una **entidad** con estado lógico (generador, bomba, fuga, cuadro eléctrico, depósito) lo mantiene independiente de su modelo 3D (mapeo visual: [FRONTEND.md](./FRONTEND.md)). La `luz` y las tuberías son colocaciones estáticas, no entidades simuladas; un sensor no existe todavía.
 
 ## Sistemas simulados (MVP)
 
 | Sistema | Regla simplificada |
 |---|---|
-| **Eléctrico** | Determina si una entidad recibe corriente. Un generador operativo suministra; las averías desactivan a los dependientes. Sin red eléctrica físicamente precisa. |
-| **Bombeo** | Bomba activa reduce el agua de su habitación a una capacidad configurable (tasa no negativa); bomba inactiva no extrae nada. |
-| **Fugas** | Una fuga activa añade agua a su zona a tasa determinada; el aporte por paso depende de la tasa × duración del paso. |
+| **Eléctrico** | Red global v0: hay corriente si ≥1 generador está `encendido`. No hay regla que produzca averías todavía; `rota` está reservado para esa regla. |
+| **Bombeo** | Bomba `encendida` reduce el agua de su habitación a `BombeoPorSegundo = 0.02` por segundo, solo con corriente; inactiva no extrae. La tasa es fija en v0. |
+| **Fugas** | Una fuga activa (`estado: encendida`) añade agua a su sala a `FugaPorSegundo = 0.01` por segundo y por fuga; el aporte depende de la tasa × duración del paso. |
 | **Acumulación** | Nivel de agua por habitación con límites definidos. Aproximación de **volumen uniforme**: sin dinámica de fluidos ni olas. |
 | **Humedad** | Cada sala converge hacia `Config.Humedad + 0.5·nivelAgua`; el agua moja y el bombeo seca. Sin PRNG ni eventos propios. |
 | **Deterioro** | **Post-MVP**: crece en función de humedad/edad. Se representa con materiales, manchas y variantes de modelos; nunca deformando geometría en tiempo real. |
@@ -45,7 +45,7 @@ La secuencia es orientativa; antes de introducir interacciones complejas entre s
 Concretan los pasos 2–5 y 8 de arriba; la propagación entre salas y las
 roturas llegarán con su regla y su test:
 
-- **Fuga localizada**: SOLO las salas con una entidad `fuga` activa acumulan agua, a `FugaPorSegundo = 0.01` **por cada fuga** en la sala (2 fugas = doble riego). Sin fuga, la sala permanece seca. El generador v3 garantiza **una fuga estructural en toda sala de bombeo** (reserva de celda: el agua nace donde está la defensa; ley de reparto: todo mundo de ≥2 salas tiene al menos una sala de bombas) más **0–2 decorativas** — esas son el caos verdadero: no hay forma de pararlas hasta que exista la regla de reparación. Invariante verificada por barrido en tests (120 semillas × tamaños 1–8).
+- **Fuga localizada**: SOLO las salas con una entidad `fuga` activa (`estado: encendida`) acumulan agua, a `FugaPorSegundo = 0.01` **por cada fuga** en la sala (2 fugas = doble riego). Sin fuga, la sala permanece seca y no recibe `inundacionInicial`; esa agua inicial solo se aplica a las salas con fuga. El generador actual (v6) garantiza **una fuga estructural en toda sala de bombeo** (reserva de celda: el agua nace donde está la defensa; ley de reparto: todo mundo de ≥2 salas tiene al menos una sala de bombas) más **0–2 decorativas** — esas son el caos verdadero: no hay forma de pararlas hasta que exista la regla de reparación. Invariante verificada por barrido en tests (120 semillas × tamaños 1–8).
 - **Bombeo**: cada bomba `encendida` drena SU sala a `BombeoPorSegundo = 0.02`, **solo si hay corriente**. Otras máquinas encendidas NO drenan.
 - **Humedad (v0.2)**: cada sala parte de `Config.Humedad` y converge hacia
   `objetivo = clamp(Config.Humedad + 0.5·nivelAgua, 0, 1)` con constante de
@@ -56,13 +56,11 @@ roturas llegarán con su regla y su test:
 - **Tick**: `simulation.Avanzar(mundo, dt)` con dt entero en 1–300 s
   (`DuracionMaxima`) — fuera de rango, `ErrTiempoInvalido` y **el mundo no se
   muta** (rechazo antes de tocar nada).
-- **Acciones**: `encender/apagar` solo en `bomba`/`generador` (idempotentes; `fuga` y demás reciben `ACCION_NO_PERMITIDA`); una máquina `rota` no admite operación (no existe reparación en v0). Rotura aún no la produce nadie: es de las primeras reglas cuando llegue la Fase 4 avanzada.
+- **Acciones**: `encender/apagar` solo en `bomba`/`generador` (idempotentes; `fuga` y demás reciben `ACCION_NO_PERMITIDA`); una máquina `rota` no admite operación (no existe reparación en v0). Rotura aún no la produce nadie: es una regla pendiente de la fase de averías (posterior al MVP actual).
+- **Arranque**: las bombas y generadores nacen `apagados`; las `fuga` nacen `encendidas` (una rotura presente es una fuga activa) y no se accionan.
 - **Orden determinista**: drenajes y salas procesados por ID ordenado — el
   resultado no depende del orden de iteración de maps.
-- **Garantía de máquinas**: las salas cuyo perfil exige ≥1 máquina nacen con
-  suelo mínimo 2×2 celdas y admiten como mucho 3 puertas; así la exclusión E4
-  (nada frente a un hueco) no puede dejarlas sin celda libre — una sala de
-  bombas SIEMPRE tiene bomba.
+- **Garantía de máquinas**: todo plano legal tiene al menos un generador y una bomba; las salas cuyo perfil exige ≥1 máquina nacen con suelo mínimo 2×2 celdas y admiten como mucho 3 puertas; una sala de bombas conserva su bomba.
 
 ## Determinismo
 
@@ -78,7 +76,7 @@ No se busca física de precisión científica: un sistema **coherente, comprobab
 
 Su función: explicar qué ocurrió y por qué cambió un sistema; depurar la simulación; preparar futuros snapshots/reproducción.
 
-Catálogo **v0 implementado** (`engine/internal/events`): `maquina-encendida` · `maquina-apagada` · `sala-anegada` · `sala-secada`. Ampliación prevista según aparezcan electricidad y fugas: `generator_started/failed` · `leak_detected` · `light_power_lost` (nombres definitivos entonces, con su regla y su test).
+Catálogo **v0 implementado** (`engine/internal/events`): `maquina-encendida` · `maquina-apagada` · `sala-anegada` · `sala-secada`. La ampliación queda para las reglas de averías/reparación: `generator_started/failed` · `leak_detected` · `light_power_lost` (nombres definitivos entonces, con su regla y su test).
 
 Campos por acontecimiento (v0, en el alambre: `GET /api/world` → `acontecimientos`): `tiempo` (segundos **simulados** al ocurrir — al acabar el tick que lo provocó; las acciones usan el tiempo corriente), `codigo`, `sala` y/o `maquina` según proceda, `mensaje` opcional. Historial **FIFO acotado a 120** entradas (las viejas se descartan).
 

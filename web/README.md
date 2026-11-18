@@ -1,75 +1,33 @@
-# Nuxt Minimal Starter
+# web — visor Nuxt/Vue/Three.js
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+Frontend de UMBRA. No contiene reglas de simulación ni generación: consume el
+plano y el estado del motor Go por HTTP y los representa en Three.js.
 
-## Setup
+## Requisitos
 
-Make sure to install dependencies:
+- Node.js 24 y **pnpm 12** (exclusivo; no uses npm/yarn/bun).
+- Motor Go escuchando en `127.0.0.1:8080`.
+- `just` para las recetas de la raíz del repositorio.
 
-```bash
-# npm
-npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
-```
-
-## Development Server
-
-Start the development server on `http://localhost:3000`:
+## Desarrollo
 
 ```bash
-# npm
-npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
+# desde la raíz del repo
+just web-install
+just engine-dev    # terminal 1
+just web-dev       # terminal 2
 ```
 
-## Production
+Abre <http://localhost:3000>. Nitro reenvía `/api/**` al motor Go; no hay
+`.env` ni base de datos.
 
-Build the application for production:
+## Checks
 
 ```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
+just web-lint
+just web-fmt-check
+just web-build
 ```
 
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+La configuración de lint y formato vive en `.oxlintrc.json` y `.oxfmtrc.json`.
+Comandos y convenciones completas: [`docs/DEVELOPMENT.md`](../docs/DEVELOPMENT.md).
