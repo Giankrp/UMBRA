@@ -182,6 +182,67 @@ func TestGenerarRechazaConfigInvalidaConCampo(t *testing.T) {
 	}
 }
 
+// La semilla es obligatoria aunque su valor 0 sea legal: el límite debe
+// distinguir "clave ausente" de "semilla cero".
+func TestGenerarRechazaSemillaAusente(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	resp, err := http.Post(srv.URL+"/api/world/generate", "application/json",
+		strings.NewReader(`{"numHabitaciones":1}`))
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("estado HTTP: got %d, want 400", resp.StatusCode)
+	}
+	var cuerpo respuestaError
+	if err := json.NewDecoder(resp.Body).Decode(&cuerpo); err != nil {
+		t.Fatalf("decodificando el error: %v", err)
+	}
+	if cuerpo.Error.Code != "CONFIG_INVALIDA" {
+		t.Errorf("code: got %q, want CONFIG_INVALIDA", cuerpo.Error.Code)
+	}
+	if cuerpo.Error.Campo != "semilla" {
+		t.Errorf("campo: got %q, want semilla", cuerpo.Error.Campo)
+	}
+}
+
+func TestGenerarAceptaSemillaCero(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	plano := postGenerar(t, srv.URL, `{"semilla":0,"numHabitaciones":1}`)
+	if plano.Config.Semilla != 0 {
+		t.Errorf("semilla: got %d, want 0", plano.Config.Semilla)
+	}
+}
+
+func TestGenerarRechazaTipoIncorrectoConCampo(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	resp, err := http.Post(srv.URL+"/api/world/generate", "application/json",
+		strings.NewReader(`{"semilla":"no-es-un-entero","numHabitaciones":1}`))
+	if err != nil {
+		t.Fatalf("POST: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("estado HTTP: got %d, want 400", resp.StatusCode)
+	}
+	var cuerpo respuestaError
+	if err := json.NewDecoder(resp.Body).Decode(&cuerpo); err != nil {
+		t.Fatalf("decodificando el error: %v", err)
+	}
+	if cuerpo.Error.Code != "CONFIG_INVALIDA" || cuerpo.Error.Campo != "semilla" {
+		t.Errorf("error: got %+v, want CONFIG_INVALIDA con campo semilla", cuerpo.Error)
+	}
+}
+
 func TestGenerarRechazaCuerpoRotoYCamposDesconocidos(t *testing.T) {
 	casos := map[string]string{
 		"cuerpo truncado":  `{`,

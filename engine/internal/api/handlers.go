@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,12 +29,34 @@ func (*motor) salud(w http.ResponseWriter, _ *http.Request) {
 // señalado, o 200 con el plano. El mundo activo se REEMPLAZA con el resultado
 // (bajo el mutex del motor).
 func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
+	cuerpo, err := io.ReadAll(io.LimitReader(r.Body, cuerpoMax))
+	if err != nil {
+		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA",
+			fmt.Sprintf("no se pudo leer el cuerpo: %v", err), "")
+		return
+	}
+
+	// La semilla es obligatoria en el contrato (docs/API.md), pero su valor
+	// cero es legal: no basta con decodificar el struct, hay que comprobar
+	// que la clave exista en el JSON.
+	var campos map[string]json.RawMessage
+	if err := json.Unmarshal(cuerpo, &campos); err != nil {
+		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA",
+			fmt.Sprintf("cuerpo JSON inválido: %v", err), "")
+		return
+	}
+	if _, presente := campos["semilla"]; !presente {
+		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA",
+			"semilla es obligatoria", "semilla")
+		return
+	}
+
 	var config generator.Config
-	decoder := json.NewDecoder(io.LimitReader(r.Body, cuerpoMax))
+	decoder := json.NewDecoder(bytes.NewReader(cuerpo))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&config); err != nil {
 		escribirError(w, http.StatusBadRequest, "CONFIG_INVALIDA",
-			fmt.Sprintf("cuerpo JSON inválido: %v", err), "")
+			fmt.Sprintf("cuerpo JSON inválido: %v", err), campoDeError(err))
 		return
 	}
 
@@ -65,6 +88,16 @@ func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
 	m.mu.Unlock()
 
 	escribirJSON(w, http.StatusOK, plano)
+}
+
+// campoDeError extrae el campo de un error de tipo de encoding/json cuando
+// está disponible; los errores de sintaxis o de campo desconocido no lo traen.
+func campoDeError(err error) string {
+	var tipo *json.UnmarshalTypeError
+	if errors.As(err, &tipo) {
+		return tipo.Field
+	}
+	return ""
 }
 
 // estado responde el mundo activo (GET /api/world, docs/API.md). Sin mundo
