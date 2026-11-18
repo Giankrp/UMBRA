@@ -24,6 +24,11 @@ const (
 	EntidadRota      EstadoEntidad = "rota"
 )
 
+// tipoFuga es la única excepción de arranque que conoce `world`: una fuga es
+// una rotura activa por definición y nace encendida. Las transiciones siguen
+// siendo responsabilidad de `simulation`.
+const tipoFuga = "fuga"
+
 // Sala habitación con su estado dinámico. La geometría estática (bbox, tipo)
 // proviene del plano; NivelAgua y Humedad son estado del mundo, normalizados
 // 0–1 (0 = seca/seco, 1 = anegada/saturada; docs/SIMULATION.md).
@@ -63,11 +68,12 @@ type Mundo struct {
 	Acontecimientos []events.Acontecimiento
 }
 
-// Nuevo construye el estado inicial a partir de un plano validado: cada sala
-// nace con el agua de `inundacionInicial` y la humedad de `humedad` de la
-// config; cada máquina, apagada. Rechaza IDs duplicados o máquinas huérfanas —
-// si un plano llegara así, es un fallo del generador y debe romperse aquí, no
-// propagarse.
+// Nuevo construye el estado inicial a partir de un plano validado: las salas
+// con una entidad `fuga` nacen con `inundacionInicial`; las demás, secas. La
+// humedad inicial es común (`humedad` de la config). Las máquinas nacen
+// apagadas, salvo las fugas: una rotura presente es una fuga activa y nace
+// encendida. Rechaza IDs duplicados o máquinas huérfanas — si un plano llegara
+// así, es un fallo del generador y debe romperse aquí, no propagarse.
 func Nuevo(p generator.Plano) (*Mundo, error) {
 	m := &Mundo{
 		Plano:           p,
@@ -75,15 +81,25 @@ func Nuevo(p generator.Plano) (*Mundo, error) {
 		Maquinas:        make(map[string]*Maquina, len(p.Entidades)),
 		Acontecimientos: make([]events.Acontecimiento, 0),
 	}
+	salasConFuga := make(map[string]bool, len(p.Entidades))
+	for _, e := range p.Entidades {
+		if e.Tipo == tipoFuga {
+			salasConFuga[e.Habitacion] = true
+		}
+	}
 	for _, h := range p.Habitaciones {
 		if _, existe := m.Salas[h.ID]; existe {
 			return nil, fmt.Errorf("world: ID de habitación duplicado %q", h.ID)
+		}
+		nivelAgua := 0.0
+		if salasConFuga[h.ID] {
+			nivelAgua = p.Config.InundacionInicial
 		}
 		m.Salas[h.ID] = &Sala{
 			ID:        h.ID,
 			Tipo:      h.Tipo,
 			BBox:      h.BBox,
-			NivelAgua: p.Config.InundacionInicial,
+			NivelAgua: nivelAgua,
 			Humedad:   p.Config.Humedad,
 		}
 	}
@@ -94,13 +110,17 @@ func Nuevo(p generator.Plano) (*Mundo, error) {
 		if _, ok := m.Salas[e.Habitacion]; !ok {
 			return nil, fmt.Errorf("world: entidad %q referencia sala inexistente %q", e.ID, e.Habitacion)
 		}
+		estado := EntidadApagada
+		if e.Tipo == tipoFuga {
+			estado = EntidadEncendida
+		}
 		m.Maquinas[e.ID] = &Maquina{
 			ID:       e.ID,
 			Tipo:     e.Tipo,
 			SalaID:   e.Habitacion,
 			Posicion: e.Posicion,
 			Yaw:      e.Yaw,
-			Estado:   EntidadApagada,
+			Estado:   estado,
 		}
 	}
 	return m, nil

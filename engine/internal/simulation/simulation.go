@@ -100,7 +100,7 @@ func Avanzar(m *world.Mundo, segundos int64) error {
 	for _, id := range m.IDsMaquinas() {
 		e := m.Maquinas[id]
 		switch {
-		case e.Tipo == TipoFuga:
+		case e.Tipo == TipoFuga && e.Estado == world.EntidadEncendida:
 			fugas[e.SalaID]++
 		case e.Tipo == TipoBomba && corriente && e.Estado == world.EntidadEncendida:
 			drenaje[e.SalaID]++

@@ -272,6 +272,28 @@ func TestCorteDeCorrienteDetieneDrenaje(t *testing.T) {
 }
 
 // Una fuga no es operable: no admite encender/apagar (ACCION_NO_PERMITIDA).
+// Una fuga apagada no riega: el estado lógico es el que manda, no la mera
+// presencia de la entidad. La fuga normal nace encendida (world.Nuevo).
+func TestFugaApagadaNoRiega(t *testing.T) {
+	m := mundoTest(t)
+	for _, s := range m.Salas {
+		s.NivelAgua = 0
+	}
+	for _, e := range m.Maquinas {
+		if e.Tipo == TipoFuga {
+			e.Estado = world.EntidadApagada
+		}
+	}
+	if err := Avanzar(m, 10); err != nil {
+		t.Fatal(err)
+	}
+	for id, s := range m.Salas {
+		if s.NivelAgua != 0 {
+			t.Errorf("sala %s con fuga apagada acumuló agua: %v", id, s.NivelAgua)
+		}
+	}
+}
+
 func TestFugaNoAccionable(t *testing.T) {
 	m := mundoTest(t)
 	if err := Actuar(m, "e3", AccionEncender); !errors.Is(err, ErrAccionNoPermitida) {
@@ -280,7 +302,7 @@ func TestFugaNoAccionable(t *testing.T) {
 	if err := Actuar(m, "e3", AccionApagar); !errors.Is(err, ErrAccionNoPermitida) {
 		t.Errorf("apagar una fuga: %v", err)
 	}
-	if m.Maquinas["e3"].Estado != world.EntidadApagada {
+	if m.Maquinas["e3"].Estado != world.EntidadEncendida {
 		t.Error("la acción rechazada mutó la fuga")
 	}
 	if len(m.Acontecimientos) != 0 {

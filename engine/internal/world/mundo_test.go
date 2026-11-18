@@ -22,10 +22,17 @@ func planoDePrueba(t *testing.T, semilla uint64) generator.Plano {
 	return p
 }
 
-// Estado inicial correcto: todas las salas con el agua de la config, todas las
-// máquinas apagadas y con su sala existente, tiempo en 0.
+// Estado inicial correcto: solo las salas con fuga reciben el agua inicial;
+// las demás nacen secas. Las máquinas nacen apagadas salvo la fuga, que nace
+// encendida (rotura activa). Tiempo en 0.
 func TestNuevoEstadoInicial(t *testing.T) {
 	p := planoDePrueba(t, 777)
+	conFuga := map[string]bool{}
+	for _, e := range p.Entidades {
+		if e.Tipo == "fuga" {
+			conFuga[e.Habitacion] = true
+		}
+	}
 	m, err := Nuevo(p)
 	if err != nil {
 		t.Fatalf("Nuevo: %v", err)
@@ -37,8 +44,12 @@ func TestNuevoEstadoInicial(t *testing.T) {
 		t.Fatalf("salas: %d vs %d", len(m.Salas), len(p.Habitaciones))
 	}
 	for id, s := range m.Salas {
-		if s.NivelAgua != 0.25 {
-			t.Errorf("sala %s: agua %v, want 0.25", id, s.NivelAgua)
+		aguaEsperada := 0.0
+		if conFuga[id] {
+			aguaEsperada = 0.25
+		}
+		if s.NivelAgua != aguaEsperada {
+			t.Errorf("sala %s: agua %v, want %v", id, s.NivelAgua, aguaEsperada)
 		}
 		if s.Humedad != 0.2 {
 			t.Errorf("sala %s: humedad %v, want 0.2", id, s.Humedad)
@@ -48,12 +59,42 @@ func TestNuevoEstadoInicial(t *testing.T) {
 		t.Fatalf("máquinas: %d vs %d", len(m.Maquinas), len(p.Entidades))
 	}
 	for id, e := range m.Maquinas {
-		if e.Estado != EntidadApagada {
-			t.Errorf("máquina %s: estado %q, want apagada", id, e.Estado)
+		estadoEsperado := EntidadApagada
+		if e.Tipo == "fuga" {
+			estadoEsperado = EntidadEncendida
+		}
+		if e.Estado != estadoEsperado {
+			t.Errorf("máquina %s: estado %q, want %q", id, e.Estado, estadoEsperado)
 		}
 		if _, ok := m.Sala(e.SalaID); !ok {
 			t.Errorf("máquina %s en sala inexistente %q", id, e.SalaID)
 		}
+	}
+}
+
+// La inundación inicial no es global: solo la recibe la sala que tiene una
+// fuga. Una sala sin fuga no puede nacer mojada ni con config > 0.
+func TestNuevoInundacionSoloSalasConFuga(t *testing.T) {
+	p := generator.Plano{
+		VersionGenerador: generator.Version,
+		Config:           generator.Config{Semilla: 1, NumHabitaciones: 2, Humedad: 0.1, InundacionInicial: 0.5},
+		Habitaciones: []generator.Habitacion{
+			{ID: "h1", Tipo: "sala-de-bombas", BBox: [4]float64{0, 0, 4, 4}},
+			{ID: "h2", Tipo: "almacen", BBox: [4]float64{4, 0, 4, 4}},
+		},
+		Entidades: []generator.Entidad{
+			{ID: "e1", Tipo: "fuga", Habitacion: "h1", Posicion: [3]float64{2, 0, 2}},
+		},
+	}
+	m, err := Nuevo(p)
+	if err != nil {
+		t.Fatalf("Nuevo: %v", err)
+	}
+	if got := m.Salas["h1"].NivelAgua; got != 0.5 {
+		t.Errorf("h1 (con fuga): agua %v, want 0.5", got)
+	}
+	if got := m.Salas["h2"].NivelAgua; got != 0 {
+		t.Errorf("h2 (sin fuga): agua %v, want 0", got)
 	}
 }
 
@@ -74,9 +115,19 @@ func TestNuevoNoMutacPlano(t *testing.T) {
 		delete(a.Salas, id)
 		break
 	}
-	for _, s := range b.Salas {
-		if s.NivelAgua != 0.25 {
-			t.Fatal("el estado de un mundo contaminó a otro construido del mismo plano")
+	conFuga := map[string]bool{}
+	for _, e := range p.Entidades {
+		if e.Tipo == "fuga" {
+			conFuga[e.Habitacion] = true
+		}
+	}
+	for id, s := range b.Salas {
+		aguaEsperada := 0.0
+		if conFuga[id] {
+			aguaEsperada = 0.25
+		}
+		if s.NivelAgua != aguaEsperada {
+			t.Fatalf("el estado de un mundo contaminó a otro construido del mismo plano (sala %s: %v, want %v)", id, s.NivelAgua, aguaEsperada)
 		}
 	}
 	if len(b.Salas) != len(p.Habitaciones) {

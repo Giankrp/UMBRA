@@ -343,17 +343,34 @@ func TestGenerarLuegoGetCoherente(t *testing.T) {
 	if len(mundo.Maquinas) != len(plano.Entidades) {
 		t.Fatalf("máquinas: got %d, want %d", len(mundo.Maquinas), len(plano.Entidades))
 	}
-	// Agua inicial = inundacionInicial de la config con la que se generó.
+	// Agua inicial = inundacionInicial solo en salas con fuga; el resto nace seco.
+	conFuga := map[string]bool{}
+	for _, e := range plano.Entidades {
+		if e.Tipo == "fuga" {
+			conFuga[e.Habitacion] = true
+		}
+	}
 	for _, s := range mundo.Salas {
-		if s.NivelAgua != 0.3 {
-			t.Errorf("sala %s: nivelAgua %v, want 0.3", s.ID, s.NivelAgua)
+		aguaEsperada := 0.0
+		if conFuga[s.ID] {
+			aguaEsperada = 0.3
+		}
+		if s.NivelAgua != aguaEsperada {
+			t.Errorf("sala %s: nivelAgua %v, want %v", s.ID, s.NivelAgua, aguaEsperada)
 		}
 		if s.Humedad != 0.25 {
 			t.Errorf("sala %s: humedad %v, want 0.25", s.ID, s.Humedad)
 		}
 		for _, ma := range mundo.Maquinas {
-			if ma.Sala == s.ID && ma.Estado != "apagada" {
-				t.Errorf("máquina %s: estado %q, want apagada", ma.ID, ma.Estado)
+			if ma.Sala != s.ID {
+				continue
+			}
+			estadoEsperado := "apagada"
+			if ma.Tipo == "fuga" {
+				estadoEsperado = "encendida"
+			}
+			if ma.Estado != estadoEsperado {
+				t.Errorf("máquina %s (%s): estado %q, want %q", ma.ID, ma.Tipo, ma.Estado, estadoEsperado)
 			}
 		}
 	}
