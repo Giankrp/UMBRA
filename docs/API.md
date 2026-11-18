@@ -40,17 +40,17 @@ Genera una instalación nueva y **reemplaza el mundo activo** (único en el MVP)
 | `humedad` | número | 0–1 | 0 | Humedad inicial y base de la simulación; el agua la modula |
 | `inundacionInicial` | número | 0–1 | 0 | Nivel de agua inicial de las salas con `fuga`; las salas sin fuga nacen secas |
 
-Un campo fuera de rango o mal tipado → `400` con el formato de errores de abajo (`code: "CONFIG_INVALIDA"`).
+Un campo fuera de rango, mal tipado o desconocido → `400` con el formato de errores de abajo (`code: "CONFIG_INVALIDA"`; `campo` identifica el campo cuando aplica).
 
 **Respuesta 200** — el plano v0 (claves en español, la convención del visor):
 
 ```json
 {
-  "versionGenerador": "v6",
+  "versionGenerador": "v7",
   "config": { "semilla": 12345, "numHabitaciones": 2, "deterioro": 0.65, "...": "normalizada" },
   "habitaciones": [
-    { "id": "h1", "tipo": "almacen", "bbox": [0, 0, 4, 4] },
-    { "id": "h2", "tipo": "sala-maquinas", "bbox": [4, 0, 4, 4] }
+    { "id": "h1", "tipo": "almacen", "bbox": [0, 0, 4, 4], "deterioroInicial": 0.62, "danios": ["humedad", "grietas"] },
+    { "id": "h2", "tipo": "sala-de-maquinas", "bbox": [4, 0, 4, 4], "deterioroInicial": 0.81, "danios": ["oxido"] }
   ],
   "colocaciones": [
     { "modulo": "floor",         "habitacion": "h1", "posicion": [0.0, 0.0, 0.0],  "yaw": 0,        "material": "concrete-rough", "tinte": [1.02, 1.0, 0.98] },
@@ -62,6 +62,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 ```
 
 - `bbox` de habitación: `[x0, z0, w, d]` en metros, esquina en la retícula de 4 m ([PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
+- `deterioroInicial` (0–1) y `danios` (`humedad`, `grietas`, `oxido`, `escombros`) son datos de partida generados por el PRNG para cada sala; no son estado dinámico de la simulación.
 - `posicion` de colocación: `[x, y, z]` metros — pivotes de módulo: [ADR-0003](./decisions/0003-asset-conventions.md).
 - `yaw`: radianes (giro alrededor de Y).
 - `material`: nombre del set CC0 (compartido por nombre, [ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md)); puede omitirse si el módulo no lleva.
@@ -83,7 +84,7 @@ Un campo fuera de rango o mal tipado → `400` con el formato de errores de abaj
 
 **Concurrencia:** la construcción del plano se computa fuera del mutex; la sustitución final del puntero activo es atómica. Dos `generate` concurrentes no corrompen el mundo y el estado final es exactamente el de uno de ellos (probado con `-race`; ver "General").
 
-**Nota de implementación:** el límite decodifica, rechaza campos desconocidos, exige `semilla`, valida/normaliza la config, responde el plano con la forma exacta de arriba **y materializa el mundo activo** con él. `generator.GenerarPlano` honra **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro (tintes) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si se violara). Todo plano legal garantiza al menos un **generador**, una **bomba** y una **fuga**: si la geometría deja a la sala de máquinas sin generador o a la instalación sin bomba, una pasada determinista coloca la máquina que falta en una celda libre (o convierte un depósito/cuadro opcional). Las reglas y los acontecimientos de simulación están implementados en `simulation`/`events` (v0.2); las variantes de material siguen pendientes.
+**Nota de implementación:** el límite decodifica, rechaza campos desconocidos, exige `semilla`, valida/normaliza la config, responde el plano con la forma exacta de arriba **y materializa el mundo activo** con él. `generator.GenerarPlano` honra **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro/edad (tintes y deterioroInicial/danios por sala) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si se violara). Todo plano legal garantiza al menos un **generador**, una **bomba** y una **fuga**: si la geometría deja a la sala de máquinas sin generador o a la instalación sin bomba, una pasada determinista coloca la máquina que falta en una celda libre (o convierte un depósito/cuadro opcional). Las reglas y los acontecimientos de simulación están implementados en `simulation`/`events` (v0.2); las variantes de material siguen pendientes.
 
 ## GET `/api/world` — estado del mundo activo v0
 
@@ -93,7 +94,7 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 
 ```json
 {
-  "versionGenerador": "v6",
+  "versionGenerador": "v7",
   "config": { "...": "la normalizada del último generate" },
   "tiempoSimulado": 0,
   "corriente": false,
@@ -137,7 +138,7 @@ Esquemas de solicitud/respuesta y tipos de datos · campos obligatorios vs opcio
 
 **La API no acepta datos inválidos silenciosamente**; todo se valida y normaliza en el límite (configuración: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)).
 
-Formato de errores (`campo` se incluye cuando el límite puede identificar el campo; los errores de sintaxis JSON no lo tienen):
+Formato de errores (`campo` se incluye cuando el límite puede identificar el campo; los mensajes son en español y los errores de sintaxis JSON no tienen campo):
 
 ```json
 {
@@ -149,7 +150,7 @@ Formato de errores (`campo` se incluye cuando el límite puede identificar el ca
 }
 ```
 
-Códigos actuales: `CONFIG_INVALIDA`, `FALLO_GENERACION`, `SIN_MUNDO`, `TIEMPO_INVALIDO`, `ENTIDAD_NO_ENCONTRADA`, `ACCION_INVALIDA`, `ACCION_NO_PERMITIDA`, `FALLO_SIMULACION`.
+Los mensajes son descriptivos y en español; por ejemplo, un tipo incorrecto en `semilla` devuelve `campo: "semilla"` y un mensaje con el tipo esperado. Códigos actuales: `CONFIG_INVALIDA`, `FALLO_GENERACION`, `SIN_MUNDO`, `TIEMPO_INVALIDO`, `ENTIDAD_NO_ENCONTRADA`, `ACCION_INVALIDA`, `ACCION_NO_PERMITIDA`, `FALLO_SIMULACION`.
 
 ## Uso por el frontend
 

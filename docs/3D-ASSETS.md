@@ -24,7 +24,7 @@ Assets **modulares y reutilizables** (no habitaciones completas únicas), materi
 4. Esquina — ✅ construida y verificada (`corner-outer`)
 5. Generador — ✅ construido y verificado (2,0 × 1,6 × 1,2 m, pivote en base, UVs; culata redonda, mangueras curvas, escape oxidado, calco de serie)
 6. Bomba — ✅ construida y verificada (0,8 × 0,6 × 1,0 m, cuerpo cilíndrico; aletas, guarda, manómetro, cable curvo, calco de tensión)
-7. Tubería — ✅ construida y verificada: `tuberia-recta` (2,0 m en X, Ø 0,12 m, bridas empernadas en x = ±1,0 y abrazaderas), `tuberia-codo` (codo 90° en planta, ramas 0,3 m, uniones en x = −0,3 / y = −0,3) y `tuberia-codo-vertical` (giro vertical→horizontal con bridas conectadas, usado por la instalación contextual v6); cordones de soldadura en las uniones
+7. Tubería — ✅ construida y verificada: `tuberia-recta` (2,0 m en X, Ø 0,12 m, bridas empernadas en x = ±1,0 y abrazaderas), `tuberia-codo` (codo 90° en planta, ramas 0,3 m, uniones en x = −0,3 / y = −0,3) y `tuberia-codo-vertical` (giro vertical→horizontal con bridas conectadas, usado por la instalación contextual v7); cordones de soldadura en las uniones
 8. Luz — ✅ construida y verificada: luminaria 1,2 × 0,18 × 0,39 m, carcasa de aluminio, difusor `pilot-white` emisivo, 2 vástagos con platones a z = 0,35 (pivote de módulo en el difusor)
 9. Material de hormigón — ✅ set CC0 por nombre de material ([ADR-0005](./decisions/0005-materiales-cc0-por-nombre.md))
 10. Materiales metálicos y pintados — ✅ sets CC0 por nombre: `metal-plate` (acero estructural), `steel-frame` (acero oscuro, marcos), `safety-yellow` (chapa amarilla desgastada, guardas), `painted-steel` / `painted-clean` (chapa pintada desgastada/entera, mezcladas por deterioro) y `steel-rough` (óxido como acento: escape y fuga)
@@ -41,7 +41,7 @@ Autoría y entrega (vía canónica, [ADR-0003](./decisions/0003-asset-convention
 
 Acabados comunes (en `asset_lib`): `acabar()` aplica chaflán de aristas + sombreado suave por ángulo (el "anti-juguete"); `hornear_ao()` hornea oclusión ambiental en `COLOR_0` (lo usa `bake_ao.py`); `tubo_curvo()` genera mangueras/cables con catenaria (Catmull-Rom); `placa_calco()` monta calcos desde el atlas embebido (`decal-label`). El export exige `COLOR_0`: un modelo sin AO horneado falla `assets-verify`.
 
-Colocación automática (generador v6): una `luz` por sala colgada a 3,6 m y tubería contextual SOLO en salas con bomba o generador, en la esquina más cercana a la máquina: `tuberia-vertical` (bajante 2,6 m) → `tuberia-codo-vertical` (giro vertical→horizontal con bridas conectadas) → `tuberia-recta` de 2 m. Sin ramales muertos; nunca en pasillos. El visor carga estos módulos por nombre y tiene primitivas de respaldo.
+Colocación automática (generador v7): una `luz` por sala colgada a 3,6 m y tubería contextual SOLO en salas con bomba o generador, en la esquina más cercana a la máquina: `tuberia-vertical` (bajante 2,6 m) → `tuberia-codo-vertical` (giro vertical→horizontal con bridas conectadas) → `tuberia-recta` de 2 m. Sin ramales muertos; nunca en pasillos. El visor carga estos módulos por nombre y tiene primitivas de respaldo.
 
 **Regla dura:** un modelo no se considera integrado hasta que se haya probado dentro de la aplicación real ([AGENTS.md](../AGENTS.md) §10).
 

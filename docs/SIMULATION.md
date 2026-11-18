@@ -10,7 +10,7 @@ Motor independiente, determinista y discreto que evoluciona el estado lógico de
 
 Tiempo simulado · estado eléctrico · estado de generadores · estado de bombas · fugas · **nivel de agua por habitación** · humedad · entidades · acontecimientos recientes · historial.
 
-Cada **habitación** tiene ID único, tipo funcional, bbox, nivel de agua y humedad. Las conexiones se materializan como una `wall-door` en el plano y no se duplican como estado; el deterioro de v0 es global (config) + tintes, no un campo por sala. Tipos disponibles: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). Los modelos internos de Go no tienen por qué coincidir con las estructuras visuales del frontend.
+Cada **habitación** tiene ID único, tipo funcional, bbox, nivel de agua y humedad. Las conexiones se materializan como una `wall-door` en el plano y no se duplican como estado. El plano incluye además `deterioroInicial` (0–1) y `danios` por sala; son datos de partida estáticos, no estado dinámico. Tipos disponibles: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). Los modelos internos de Go no tienen por qué coincidir con las estructuras visuales del frontend.
 
 Una **entidad** con estado lógico (generador, bomba, fuga, cuadro eléctrico, depósito) lo mantiene independiente de su modelo 3D (mapeo visual: [FRONTEND.md](./FRONTEND.md)). La `luz` y las tuberías son colocaciones estáticas, no entidades simuladas; un sensor no existe todavía.
 
@@ -23,7 +23,7 @@ Una **entidad** con estado lógico (generador, bomba, fuga, cuadro eléctrico, d
 | **Fugas** | Una fuga activa (`estado: encendida`) añade agua a su sala a `FugaPorSegundo = 0.01` por segundo y por fuga; el aporte depende de la tasa × duración del paso. |
 | **Acumulación** | Nivel de agua por habitación con límites definidos. Aproximación de **volumen uniforme**: sin dinámica de fluidos ni olas. |
 | **Humedad** | Cada sala converge hacia `Config.Humedad + 0.5·nivelAgua`; el agua moja y el bombeo seca. Sin PRNG ni eventos propios. |
-| **Deterioro** | **Post-MVP**: crece en función de humedad/edad. Se representa con materiales, manchas y variantes de modelos; nunca deformando geometría en tiempo real. |
+| **Deterioro** | El plano ya trae `deterioroInicial` y `danios` por sala; **Post-MVP** es su evolución dinámica en función de humedad/edad. Se representa con materiales, manchas y variantes de modelos; nunca deformando geometría en tiempo real. |
 
 ## Pasos temporales
 
@@ -45,7 +45,7 @@ La secuencia es orientativa; antes de introducir interacciones complejas entre s
 Concretan los pasos 2–5 y 8 de arriba; la propagación entre salas y las
 roturas llegarán con su regla y su test:
 
-- **Fuga localizada**: SOLO las salas con una entidad `fuga` activa (`estado: encendida`) acumulan agua, a `FugaPorSegundo = 0.01` **por cada fuga** en la sala (2 fugas = doble riego). Sin fuga, la sala permanece seca y no recibe `inundacionInicial`; esa agua inicial solo se aplica a las salas con fuga. El generador actual (v6) garantiza **una fuga estructural en toda sala de bombeo** (reserva de celda: el agua nace donde está la defensa; ley de reparto: todo mundo de ≥2 salas tiene al menos una sala de bombas) más **0–2 decorativas** — esas son el caos verdadero: no hay forma de pararlas hasta que exista la regla de reparación. Invariante verificada por barrido en tests (120 semillas × tamaños 1–8).
+- **Fuga localizada**: SOLO las salas con una entidad `fuga` activa (`estado: encendida`) acumulan agua, a `FugaPorSegundo = 0.01` **por cada fuga** en la sala (2 fugas = doble riego). Sin fuga, la sala permanece seca y no recibe `inundacionInicial`; esa agua inicial solo se aplica a las salas con fuga. El generador actual (v7) garantiza **una fuga estructural en toda sala de bombeo** (reserva de celda: el agua nace donde está la defensa; ley de reparto: todo mundo de ≥2 salas tiene al menos una sala de bombas) más **0–2 decorativas** — esas son el caos verdadero: no hay forma de pararlas hasta que exista la regla de reparación. Invariante verificada por barrido en tests (120 semillas × tamaños 1–8).
 - **Bombeo**: cada bomba `encendida` drena SU sala a `BombeoPorSegundo = 0.02`, **solo si hay corriente**. Otras máquinas encendidas NO drenan.
 - **Humedad (v0.2)**: cada sala parte de `Config.Humedad` y converge hacia
   `objetivo = clamp(Config.Humedad + 0.5·nivelAgua, 0, 1)` con constante de

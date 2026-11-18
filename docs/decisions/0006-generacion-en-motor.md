@@ -21,18 +21,18 @@ procedural (provisionalmente en TypeScript). Los hechos que la cierran:
 
 ## Decisión
 
-- El **motor Go** implementa los pasos 1–5 y 7 del pipeline
+- El **motor Go** implementa los pasos 1–7 del pipeline
   ([PROCEDURAL-GENERATION.md](../PROCEDURAL-GENERATION.md)): grafo → posiciones →
-  dimensiones → conexiones → ensamblaje → deterioro inicial. Paquete nuevo en
-  `engine/internal/` (propuesta: `generator`).
+  dimensiones → conexiones → ensamblaje → entidades → deterioro inicial. Paquete
+  `engine/internal/generator`.
 - **PRNG:** la API estándar moderna del lenguaje (`math/rand/v2`, o la revisión vigente en
   la toolchain del repo — se verificará al implementar): instancia creada desde la semilla
   de la configuración, pasada explícitamente por las funciones que deciden; sin estado
   global ni re-entenado aleatorio.
 - El motor expone la generación por HTTP (el endpoint y los esquemas exactos se fijan en
   [API.md](../API.md) en el micro-paso siguiente). La respuesta es un **plano JSON**:
-  habitaciones (id, tipo, bbox) + colocaciones (módulo, posición, yaw, material, tinte)
-  + entidades.
+  habitaciones (id, tipo, bbox, deterioroInicial, danios) + colocaciones (módulo,
+  posición, yaw, material, tinte) + entidades. El generador actual es v7.
 - **TypeScript deja de tener lógica de generación**: el visor ensambla la escena Three.js
   a partir del plano recibido — colocación = estado, no lógica.
 
