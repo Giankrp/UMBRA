@@ -84,7 +84,7 @@ Un campo fuera de rango, mal tipado o desconocido → `400` con el formato de er
 
 **Concurrencia:** la construcción del plano se computa fuera del mutex; la sustitución final del puntero activo es atómica. Dos `generate` concurrentes no corrompen el mundo y el estado final es exactamente el de uno de ellos (probado con `-race`; ver "General").
 
-**Nota de implementación:** el límite decodifica, rechaza campos desconocidos, exige `semilla`, valida/normaliza la config, responde el plano con la forma exacta de arriba **y materializa el mundo activo** con él. `generator.GenerarPlano` honra **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro/edad (tintes y deterioroInicial/danios por sala) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si se violara). Todo plano legal garantiza al menos un **generador**, una **bomba** y una **fuga**: si la geometría deja a la sala de máquinas sin generador o a la instalación sin bomba, una pasada determinista coloca la máquina que falta en una celda libre (o convierte un depósito/cuadro opcional). Las reglas y los acontecimientos de simulación están implementados en `simulation`/`events` (v0.2); las variantes de material siguen pendientes.
+**Nota de implementación:** el límite decodifica, rechaza campos desconocidos, exige `semilla`, valida/normaliza la config, responde el plano con la forma exacta de arriba **y materializa el mundo activo** con él. `generator.GenerarPlano` honra **semilla, numHabitaciones (grafo de anexión; tabique compartido de un muro y UNA puerta por conexión), tamanioHabitaciones, deterioro/edad (tintes y deterioroInicial/danios por sala) y colocación de entidades por perfil de sala**, y auto-valida invariantes (500 si se violara). Todo plano legal garantiza al menos un **generador**, una **bomba** y una **fuga**: si la geometría deja a la sala de máquinas sin generador o a la instalación sin bomba, una pasada determinista coloca la máquina que falta en una celda libre (o convierte un depósito/cuadro opcional). Las reglas y los acontecimientos de simulación están implementados en `simulation`/`events` (v0.3); las variantes de material siguen pendientes.
 
 ## GET `/api/world` — estado del mundo activo v0
 
@@ -99,29 +99,30 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
   "tiempoSimulado": 0,
   "corriente": false,
   "salas": [
-    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3, "humedad": 0.25 },
-    { "id": "h2", "tipo": "sala-de-bombas", "bbox": [8, 0, 4, 4], "nivelAgua": 1.0, "humedad": 0.75 }
+    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3, "humedad": 0.25, "deterioroInicial": 0.62 },
+    { "id": "h2", "tipo": "sala-de-bombas", "bbox": [8, 0, 4, 4], "nivelAgua": 1.0, "humedad": 0.75, "deterioroInicial": 0.41 }
   ],
   "maquinas": [
-    { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "apagada" },
-    { "id": "e2", "tipo": "fuga", "sala": "h1", "posicion": [6.0, 0, 2.0], "yaw": 1.5707963, "estado": "encendida" },
-    { "id": "e3", "tipo": "fuga", "sala": "h2", "posicion": [10.0, 0, 2.0], "yaw": 1.5707963, "estado": "encendida" }
+    { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "rota", "desgaste": 1 },
+    { "id": "e2", "tipo": "fuga", "sala": "h1", "posicion": [6.0, 0, 2.0], "yaw": 1.5707963, "estado": "encendida", "desgaste": 0 },
+    { "id": "e3", "tipo": "fuga", "sala": "h2", "posicion": [10.0, 0, 2.0], "yaw": 1.5707963, "estado": "encendida", "desgaste": 0 }
   ],
   "acontecimientos": [
-    { "tiempo": 120, "codigo": "sala-anegada", "sala": "h2", "mensaje": "la sala alcanza el nivel máximo de agua" }
+    { "tiempo": 120, "codigo": "sala-anegada", "sala": "h2", "mensaje": "la sala alcanza el nivel máximo de agua" },
+    { "tiempo": 600, "codigo": "maquina-averiada", "sala": "h1", "maquina": "e1", "mensaje": "la máquina se avería por desgaste" }
   ]
 }
 ```
 
 - `tiempoSimulado`: segundos simulados acumulados — avanza solo por `tick`, nunca reloj de pared ([SIMULATION.md](./SIMULATION.md)).
 - `corriente`: `true` si AL MENOS un generador del complejo está `encendida` (red global v0; regla de `simulation`, la UI solo la refleja).
-- `nivelAgua` y `humedad` normalizados 0–1 — las salas sin `fuga` nacen secas; `inundacionInicial` solo se aplica a las salas con `fuga`. El agua solo sube en salas con una fuga `encendida`; la humedad converge hacia `config.humedad + 0.5·nivelAgua` (SIMULATION.md "Reglas v0.2"). `estado ∈ {apagada, encendida, rota}`: las `fuga` nacen `encendida` (rotura activa) y no son accionables; las transiciones de bombas/generadores las decide `simulation`. Las acciones solo admiten `bomba`/`generador` (`409 ACCION_NO_PERMITIDA` para `fuga`/`deposito`/`cuadro-electrico`).
+- `nivelAgua` y `humedad` normalizados 0–1 — las salas sin `fuga` nacen secas; `inundacionInicial` solo se aplica a las salas con `fuga`. El agua solo sube en salas con una fuga `encendida`; la humedad converge hacia `config.humedad + 0.5·nivelAgua` (SIMULATION.md "Reglas v0.2"). `deterioroInicial` (0–1) es el dato estático del plano que acelera el desgaste. `estado ∈ {apagada, encendida, rota}`: las `fuga` nacen `encendida` (rotura activa) y no son accionables; bombas/generadores acumulan `desgaste` (0–1) y pasan a `rota` al llegar a 1. Las acciones solo admiten `bomba`/`generador` (`409 ACCION_NO_PERMITIDA` para `fuga`/`deposito`/`cuadro-electrico`).
 - **404** `SIN_MUNDO` si aún no se ha generado ninguno.
 
 ## POST `/api/world/tick` — avanzar la simulación
 
 - Cuerpo: `{"segundos": N}` entero; N ≤ 0 o > 300 → `400 TIEMPO_INVALIDO` con `campo: "segundos"` **y el mundo no se muta** (rechazo antes de tocar estado). Sin mundo → `404 SIN_MUNDO`.
-- **200**: la MISMA vista que `GET /api/world` ya actualizada (el cliente no vuelve a pedir: la respuesta del tick ES el estado nuevo). Reglas aplicadas: docs/SIMULATION.md "Reglas v0.2".
+- **200**: la MISMA vista que `GET /api/world` ya actualizada (el cliente no vuelve a pedir: la respuesta del tick ES el estado nuevo). Reglas aplicadas: docs/SIMULATION.md "Reglas v0.3".
 
 ```json
 { "error": { "code": "TIEMPO_INVALIDO", "message": "segundos debe estar entre 1 y 300", "campo": "segundos" } }
@@ -130,7 +131,7 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 ## POST `/api/entities/{id}/action` — accionar una máquina
 
 - Cuerpo: `{"accion": "encender" | "apagar"}`. Idempotente.
-- Códigos: `200` con la vista actualizada · `404 ENTIDAD_NO_ENCONTRADA` (`campo:"id"`) · `400 ACCION_INVALIDA` (`campo:"accion"`) · `409 ACCION_NO_PERMITIDA` si la entidad no es accionable (`fuga`, `deposito`, `cuadro-electrico`) o la máquina está `rota` (todavía no la rompe nada; el código existe para cuando exista la regla) · `404 SIN_MUNDO`.
+- Códigos: `200` con la vista actualizada · `404 ENTIDAD_NO_ENCONTRADA` (`campo:"id"`) · `400 ACCION_INVALIDA` (`campo:"accion"`) · `409 ACCION_NO_PERMITIDA` si la entidad no es accionable (`fuga`, `deposito`, `cuadro-electrico`) o la máquina está `rota` por desgaste (no hay reparación en v0) · `404 SIN_MUNDO`.
 
 ## Obligaciones del contrato
 

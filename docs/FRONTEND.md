@@ -12,7 +12,7 @@ Herramienta de exploración técnica de instalaciones abandonadas: fondo oscuro,
 
 - **Visor central** — el escenario 3D ocupa la mayor parte de la pantalla.
 - **Panel de configuración** — semilla, nº de habitaciones, tipo de instalación, deterioro, humedad inicial (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). *(v0 en la barra del visor: semilla 🎲, salas, deterioro y edad.)* Los controles de tipo de instalación, humedad e inundación inicial quedan para una fase posterior de controles de usuario; hasta entonces están disponibles por API.
-- **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua y humedad por sala, máquinas accionables con su estado real y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda), y **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba. Una máquina `rota` conserva el botón, deshabilitado y con la etiqueta `rota`.
+- **Panel de sistemas** — **v0 implementado** (`WorldPanel.vue`, Fase 5 paso 2): nivel de agua, humedad y deterioro inicial por sala; máquinas accionables con su estado real, `desgaste` y botones encender/apagar (`POST /api/entities/{id}/action`; el vocabulario de acciones del backend manda); e **historial** de acontecimientos con su tiempo simulado, lo más reciente arriba. Una máquina `rota` conserva el botón, deshabilitado y con la etiqueta `rota`; `maquina-averiada` se muestra en rojo.
 - **Controles de simulación** — **v0 implementado**: pausar/reanudar el reloj (congela el tick; las acciones siguen disponibles) y **avanzar un paso** de 10 s simulados (solo en pausa), más regenerar. Reiniciar el mundo sin regenerar queda para Fase 6.
 - **Historial** — acontecimientos recientes con su tiempo simulado (catálogo: [SIMULATION.md](./SIMULATION.md); transporte: [API.md](./API.md)). **v0 implementado** dentro del panel de sistemas.
 
@@ -22,6 +22,7 @@ Un solo lazo de sondeo alimenta visor y panel (`composables/useMundoCompartido.t
 
 - La UI **solo refleja el estado real del backend**: prohibido inventar estados visuales independientes que puedan contradecir la simulación.
 - Los controles muestran estados de carga y errores de las llamadas; la aplicación se degrada con mensajes claros si el backend no responde.
+- Los logs del visor usan `consola` con tag `umbra`; en producción se limita a `warn`/`error` y nunca se registran cuerpos de petición ni datos sensibles.
 - La simulación no depende del renderizado: pausar/ralentizar la escena no altera el mundo físico/lógico.
 
 ## Visor 3D
@@ -77,7 +78,7 @@ El **identificador lógico es estable** aunque cambie el modelo que lo represent
 
 Añadido en v0.1: `corriente` (la vista la manda el motor) atenúa los pilotos de las máquinas `encendida` sin red (0,8) — se ve la intención sin poder — y el panel muestra el chip de red y la lista de **fugas activas** con su sala.
 
-**Deterioro visual (v0.3 de la capa visual)**: la chapa pintada de las máquinas mezcla en shader `painted-clean` ↔ `painted-steel` con `factor = clamp(0.6·deterioro + 0.4·(edad/100) + 0.3·humedad media, 0, 1)`. El deterioro y la edad salen del **config del plano**; la humedad media sale de `GET /api/world` y actualiza un **uniforme compartido** en vivo (no recrea materiales al cambiar el nivel). Regenerar recompone con el nuevo factor; los acentos oxidados (escape, fuga) no dependen de él. El plano también incluye `deterioroInicial`/`danios` por sala; la v0 no los usa todavía y quedan disponibles para la capa visual/simulación posterior.
+**Deterioro visual (v0.3 de la capa visual)**: la chapa pintada de las máquinas mezcla en shader `painted-clean` ↔ `painted-steel` con `factor = clamp(0.6·deterioro + 0.4·(edad/100) + 0.3·humedad media, 0, 1)`. El deterioro y la edad salen del **config del plano**; la humedad media sale de `GET /api/world` y actualiza un **uniforme compartido** en vivo (no recrea materiales al cambiar el nivel). Regenerar recompone con el nuevo factor; los acentos oxidados (escape, fuga) no dependen de él. El plano también incluye `deterioroInicial`/`danios` por sala; el panel muestra `deterioroInicial` y la capa 3D todavía usa el factor global, dejando los `danios` para capas visuales posteriores.
 
 ## Rendimiento visual
 

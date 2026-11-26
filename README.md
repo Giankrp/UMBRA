@@ -8,10 +8,10 @@ UMBRA construye una instalación industrial a partir de una semilla, la ensambla
 
 ## Estado
 
-MVP funcional. **Fase 5 cerrada**; **Fase 6 (pulido y publicación) en curso**: quedan las averías, la optimización de assets y la demo pública.
+MVP funcional. **Fase 5 cerrada**; **Fase 6 (pulido y publicación) en curso**: quedan la optimización de assets y la demo pública.
 
 - **Generación determinista**: misma semilla + misma versión → mismo plano; los invariantes se validan antes de servir la escena. El plano incluye `deterioroInicial` y `danios` por sala, generados por el PRNG.
-- **Simulación autoritativa**: Go decide fugas, agua, bombeo, corriente y humedad; el frontend solo refleja el estado.
+- **Simulación autoritativa**: Go decide fugas, agua, bombeo, corriente, humedad y averías por desgaste; el frontend solo refleja el estado.
 - **Visor 3D**: Nuxt + Three.js, cámara órbita/planta/sala/entidad, modo construir, agua y pilotos en vivo.
 - **Assets**: kit modular exportado desde Blender, texturas CC0 compartidas y AO horneado en `COLOR_0`.
 - **Documentación**: visión, contratos, ADRs y convenciones en [`docs/`](docs/).

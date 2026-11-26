@@ -22,8 +22,8 @@ Límites duros: Three.js solo se inicializa en cliente (Nuxt puede renderizar en
 
 ## Tecnologías (lista canónica)
 
-- Backend: Go (`net/http`, JSON, `testing`; biblioteca estándar siempre que baste).
-- Frontend: Nuxt, Vue, TypeScript; **pnpm** como gestor de paquetes (exclusivo); Three.js + `GLTFLoader` + `OrbitControls`.
+- Backend: Go (`net/http`, JSON, `testing`; biblioteca estándar siempre que baste) y `charm.land/log/v2` v2.0.1 para logs estructurados.
+- Frontend: Nuxt, Vue, TypeScript; **pnpm** como gestor de paquetes (exclusivo); Three.js + `GLTFLoader` + `OrbitControls`; `consola` 3.4.2 para logs del visor.
 - Assets: Blender → `.glb` con materiales compatibles glTF (convenciones y destinos de ficheros: [3D-ASSETS.md](./3D-ASSETS.md)).
 - Herramientas: git/GitHub; Go con `gofmt`, `go vet`, `go test`; frontend con `oxlint` (linting) y `oxfmt` (formateo).
 - Persistencia: **ninguna** en el MVP (un único mundo activo en memoria). SQLite solo si aparece una necesidad funcional real ([PROJECT.md](./PROJECT.md) — no-objetivos).
@@ -34,7 +34,7 @@ Sin dependencias nuevas sin justificación ([AGENTS.md](../AGENTS.md) §3, §11)
 
 **Generación** (creación/regeneración): config validada + semilla → generador del plano → edificio estructurado (habitaciones, conexiones, ensamblaje, objetos y deterioro inicial por sala) → escena Three.js. Pipeline y validaciones: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md). El motor genera el plano y lo devuelve como JSON; el frontend solo lo ensambla ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
 
-**Simulación** (bucle): petición de tick o acción sobre entidad → Go valida y avanza Δt → nuevo estado + acontecimientos → el frontend los refleja (agua, indicadores, materiales) sin recalcular reglas. Contrato: [API.md](./API.md); reglas del motor: [SIMULATION.md](./SIMULATION.md).
+**Simulación** (bucle): petición de tick o acción sobre entidad → Go valida y avanza Δt → nuevo estado + acontecimientos → el frontend los refleja (agua, humedad, desgaste/averías, indicadores y materiales) sin recalcular reglas. Contrato: [API.md](./API.md); reglas del motor: [SIMULATION.md](./SIMULATION.md).
 
 Regla transversal: la simulación es **independiente del framerate y de la cámara**; medidas de rendimiento visual en [FRONTEND.md](./FRONTEND.md).
 

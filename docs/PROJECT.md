@@ -52,7 +52,7 @@ Motor de videojuegos completo · sustituto de Blender · simulador de fluidos ex
 - [x] Instrucciones de instalación y ejecución.
 - [ ] Demo presentable a terceros (vídeo local listo; falta URL pública).
 
-**Estado 2026-11-18:** MVP funcional; la demo pública es el único punto pendiente de esta lista. La Fase 6 mantiene además las averías y la optimización de assets como trabajo de pulido.
+**Estado 2026-11-22:** MVP funcional; la demo pública es el único punto pendiente de esta lista. La Fase 6 mantiene la optimización de assets como trabajo de pulido; las averías por desgaste ya están integradas (simulación v0.3).
 
 Ni exactitud física ni cientos de modelos para cumplirlo. Ejecución por fases: [ROADMAP.md](./ROADMAP.md).
 
