@@ -2,12 +2,14 @@
 // panel. El contrato vive en el backend — aquí solo la forma de leerlo.
 
 export interface SalaVista {
+  deterioroInicial?: number; // opcional: un motor anterior a v0.3 no lo envía
   humedad?: number; // opcional: un motor anterior a v0.2 no la envía
   id: string;
   nivelAgua: number;
 }
 
 export interface MaquinaVista {
+  desgaste?: number; // opcional: un motor anterior a v0.3 no lo envía
   estado: string;
   id: string;
   sala: string;

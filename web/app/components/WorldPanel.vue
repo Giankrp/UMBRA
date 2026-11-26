@@ -48,6 +48,7 @@ const pedirAccion = (m: MaquinaVista) => {
 const recientes = computed(() => acontecimientos.value.toReversed());
 
 const claseEvento = (codigo: string): string => {
+  if (codigo === "maquina-averiada") return "ep-averia";
   if (codigo.startsWith("sala-")) return "ep-agua";
   return "ep-maq";
 };
@@ -102,6 +103,12 @@ const claseEvento = (codigo: string): string => {
             <span class="sys-hum" :title="`humedad ${Math.round((s.humedad ?? 0) * 100)}%`">
               h{{ Math.round((s.humedad ?? 0) * 100) }}%
             </span>
+            <span
+              class="sys-det"
+              :title="`deterioro inicial ${Math.round((s.deterioroInicial ?? 0) * 100)}%`"
+            >
+              d{{ Math.round((s.deterioroInicial ?? 0) * 100) }}%
+            </span>
           </li>
         </ul>
       </section>
@@ -121,6 +128,9 @@ const claseEvento = (codigo: string): string => {
           <li v-for="m in accionables" :key="m.id">
             <span class="sys-id">{{ nombre(m.id) }}</span>
             <span class="sys-tipo">{{ m.tipo }}</span>
+            <span class="sys-desgaste" :title="`desgaste ${Math.round((m.desgaste ?? 0) * 100)}%`">
+              d{{ Math.round((m.desgaste ?? 0) * 100) }}%
+            </span>
             <span class="sys-estado" :data-estado="m.estado">{{ m.estado }}</span>
             <button
               type="button"
@@ -296,6 +306,18 @@ const claseEvento = (codigo: string): string => {
   color: #7fb0c4;
   font-size: 0.7rem;
 }
+.sys-det {
+  min-width: 2.3rem;
+  text-align: right;
+  color: #9a8f6a;
+  font-size: 0.7rem;
+}
+.sys-desgaste {
+  min-width: 2.2rem;
+  text-align: right;
+  color: #c7a346;
+  font-size: 0.7rem;
+}
 .sys-tipo {
   color: #9aa5b1;
 }
@@ -342,6 +364,9 @@ const claseEvento = (codigo: string): string => {
 }
 .ep-maq {
   color: #46c78a;
+}
+.ep-averia {
+  color: #e06666;
 }
 .sys-ref {
   color: #9aa5b1;
