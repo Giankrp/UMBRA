@@ -5,6 +5,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/Giankrp/umbra/engine/internal/events"
 	"github.com/Giankrp/umbra/engine/internal/generator"
 	"github.com/Giankrp/umbra/engine/internal/world"
 )
@@ -291,6 +292,67 @@ func TestFugaApagadaNoRiega(t *testing.T) {
 		if s.NivelAgua != 0 {
 			t.Errorf("sala %s con fuga apagada acumuló agua: %v", id, s.NivelAgua)
 		}
+	}
+}
+
+// Avería determinista por desgaste: humedad y deterioro altos aceleran el
+// fallo; la máquina rota deja de operar y el evento se registra una sola vez.
+func TestAveriaPorDesgaste(t *testing.T) {
+	m := mundoTest(t)
+	s := m.Salas["h1"]
+	s.Humedad = 1
+	s.DeterioroInicial = 1
+	if err := Actuar(m, "e2", AccionEncender); err != nil { // generador
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := Avanzar(m, 300); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := m.Maquinas["e2"]
+	if e.Estado != world.EntidadRota {
+		t.Fatalf("generador: estado %q, want rota (desgaste %v)", e.Estado, e.Desgaste)
+	}
+	if e.Desgaste != 1 {
+		t.Errorf("desgaste: got %v, want 1", e.Desgaste)
+	}
+	averias := 0
+	for _, a := range m.Acontecimientos {
+		if a.Codigo == events.MaquinaAveriada && a.Maquina == "e2" {
+			averias++
+		}
+	}
+	if averias != 1 {
+		t.Errorf("eventos de avería para e2: got %d, want 1", averias)
+	}
+	antes := len(m.Acontecimientos)
+	if err := Avanzar(m, 300); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Acontecimientos) != antes {
+		t.Errorf("la máquina rota volvió a generar eventos: %d → %d", antes, len(m.Acontecimientos))
+	}
+}
+
+// Sin corriente la bomba no trabaja ni acumula desgaste, aunque esté encendida.
+func TestBombaSinCorrienteNoSeDesgasta(t *testing.T) {
+	m := mundoTest(t)
+	s := m.Salas["h1"]
+	s.Humedad = 1
+	s.DeterioroInicial = 1
+	if err := Actuar(m, "e1", AccionEncender); err != nil {
+		t.Fatal(err)
+	}
+	if err := Avanzar(m, 300); err != nil {
+		t.Fatal(err)
+	}
+	e := m.Maquinas["e1"]
+	if e.Desgaste != 0 {
+		t.Errorf("bomba sin corriente: desgaste %v, want 0", e.Desgaste)
+	}
+	if e.Estado != world.EntidadEncendida {
+		t.Errorf("bomba sin corriente: estado %q, want encendida", e.Estado)
 	}
 }
 

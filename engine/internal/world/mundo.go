@@ -29,15 +29,16 @@ const (
 // siendo responsabilidad de `simulation`.
 const tipoFuga = "fuga"
 
-// Sala habitación con su estado dinámico. La geometría estática (bbox, tipo)
-// proviene del plano; NivelAgua y Humedad son estado del mundo, normalizados
-// 0–1 (0 = seca/seco, 1 = anegada/saturada; docs/SIMULATION.md).
+// Sala habitación con su estado. La geometría estática (bbox, tipo) y el
+// DeterioroInicial provienen del plano; NivelAgua y Humedad son estado del
+// mundo, normalizados 0–1 (0 = seca/seco, 1 = anegada/saturada).
 type Sala struct {
-	ID        string
-	Tipo      string
-	BBox      [4]float64
-	NivelAgua float64
-	Humedad   float64
+	ID               string
+	Tipo             string
+	BBox             [4]float64
+	NivelAgua        float64
+	Humedad          float64
+	DeterioroInicial float64
 }
 
 // Maquina entidad colocada con su estado lógico. Referencia a la sala por ID
@@ -50,6 +51,7 @@ type Maquina struct {
 	Posicion [3]float64
 	Yaw      float64
 	Estado   EstadoEntidad
+	Desgaste float64 // 0–1; lo incrementa simulation para bombas/generadores
 }
 
 // Mundo el único estado activo en memoria (MVP, docs/API.md). El tiempo solo
@@ -96,11 +98,12 @@ func Nuevo(p generator.Plano) (*Mundo, error) {
 			nivelAgua = p.Config.InundacionInicial
 		}
 		m.Salas[h.ID] = &Sala{
-			ID:        h.ID,
-			Tipo:      h.Tipo,
-			BBox:      h.BBox,
-			NivelAgua: nivelAgua,
-			Humedad:   p.Config.Humedad,
+			ID:               h.ID,
+			Tipo:             h.Tipo,
+			BBox:             h.BBox,
+			NivelAgua:        nivelAgua,
+			Humedad:          p.Config.Humedad,
+			DeterioroInicial: h.DeterioroInicial,
 		}
 	}
 	for _, e := range p.Entidades {
@@ -121,6 +124,7 @@ func Nuevo(p generator.Plano) (*Mundo, error) {
 			Posicion: e.Posicion,
 			Yaw:      e.Yaw,
 			Estado:   estado,
+			Desgaste: 0,
 		}
 	}
 	return m, nil

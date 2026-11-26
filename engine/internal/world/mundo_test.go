@@ -33,6 +33,10 @@ func TestNuevoEstadoInicial(t *testing.T) {
 			conFuga[e.Habitacion] = true
 		}
 	}
+	deterioroPorSala := map[string]float64{}
+	for _, h := range p.Habitaciones {
+		deterioroPorSala[h.ID] = h.DeterioroInicial
+	}
 	m, err := Nuevo(p)
 	if err != nil {
 		t.Fatalf("Nuevo: %v", err)
@@ -54,6 +58,9 @@ func TestNuevoEstadoInicial(t *testing.T) {
 		if s.Humedad != 0.2 {
 			t.Errorf("sala %s: humedad %v, want 0.2", id, s.Humedad)
 		}
+		if s.DeterioroInicial != deterioroPorSala[id] {
+			t.Errorf("sala %s: deterioroInicial %v, want %v", id, s.DeterioroInicial, deterioroPorSala[id])
+		}
 	}
 	if len(m.Maquinas) != len(p.Entidades) {
 		t.Fatalf("máquinas: %d vs %d", len(m.Maquinas), len(p.Entidades))
@@ -65,6 +72,9 @@ func TestNuevoEstadoInicial(t *testing.T) {
 		}
 		if e.Estado != estadoEsperado {
 			t.Errorf("máquina %s: estado %q, want %q", id, e.Estado, estadoEsperado)
+		}
+		if e.Desgaste != 0 {
+			t.Errorf("máquina %s: desgaste inicial %v, want 0", id, e.Desgaste)
 		}
 		if _, ok := m.Sala(e.SalaID); !ok {
 			t.Errorf("máquina %s en sala inexistente %q", id, e.SalaID)

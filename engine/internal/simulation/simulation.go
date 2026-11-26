@@ -2,7 +2,7 @@
 // (docs/SIMULATION.md). Dirección de dependencias ADR-0002: api → simulation →
 // world — este paquete muta el estado de `world` pero `world` no lo conoce.
 //
-// Reglas v0.2 (Fase 6):
+// Reglas v0.3 (Fase 6):
 //   - Fuga: SOLO las salas con una fuga activa (tipo `fuga`) acumulan agua a
 //     FugaPorSegundo POR FUGA. Las salas secas sin fuga se quedan secas.
 //   - Bombeo: cada bomba `encendida` drena su propia sala a
@@ -12,9 +12,9 @@
 //   - Humedad: cada sala converge desde `Config.Humedad` hacia
 //     `Config.Humedad + HumedadPorAgua·nivelAgua`, con constante de tiempo
 //     HumedadTauSegundos. El agua moja; el bombeo seca. Sin PRNG ni eventos.
-//
-// Nada de roturas aleatorias ni propagación entre salas todavía: eso pedirá
-// su regla y su test cuando llegue, no se especula ahora.
+//   - Averías: bombas/generadores encendidos acumulan desgaste según la
+//     humedad y el deterioro inicial de su sala; al llegar a 1 pasan a
+//     `rota` y registran `maquina-averiada`. Sin PRNG ni azar.
 package simulation
 
 import (
@@ -35,6 +35,14 @@ const (
 	HumedadPorAgua     = 0.5   // objetivo extra de humedad con la sala anegada
 	HumedadTauSegundos = 120.0 // constante de tiempo hacia el objetivo
 	DuracionMaxima     = 300   // segundos por tick (techo anti-tick-gigante)
+
+	// Averías v0.3: 30 min simulados a condiciones nominales (humedad 0,
+	// deterioro 0). La humedad/deterioro y el trabajo de bombeo aceleran el
+	// desgaste; nunca hay PRNG.
+	DesgasteBasePorSegundo = 1.0 / 1800.0
+	DesgastePorHumedad     = 1.5
+	DesgastePorDeterioro   = 1.5
+	DesgasteBomba          = 1.2
 )
 
 // Tipos con papel en las reglas v0.1. Son vocabulario del DOMINIO (la sala
@@ -134,6 +142,38 @@ func Avanzar(m *world.Mundo, segundos int64) error {
 			events.Registrar(&m.Acontecimientos, events.Acontecimiento{
 				Tiempo: m.TiempoSimulado + segundos, Codigo: events.SalaSecada, Sala: id,
 				Mensaje: "la sala queda completamente seca",
+			})
+		}
+	}
+
+	// Averías por desgaste: deterministas y en orden de ID. La corriente se
+	// evalúa al inicio del tick; una bomba sin corriente no trabaja ni se
+	// desgasta. Una máquina rota no vuelve a operar (no hay reparación v0).
+	for _, id := range m.IDsMaquinas() {
+		e := m.Maquinas[id]
+		if e.Estado != world.EntidadEncendida || !Accionable(e) {
+			continue
+		}
+		if e.Tipo == TipoBomba && !corriente {
+			continue
+		}
+		s := m.Salas[e.SalaID]
+		if s == nil {
+			continue
+		}
+		factor := 1 + DesgastePorHumedad*s.Humedad + DesgastePorDeterioro*s.DeterioroInicial
+		if e.Tipo == TipoBomba {
+			factor *= DesgasteBomba
+		}
+		e.Desgaste = math.Min(1, e.Desgaste+DesgasteBasePorSegundo*factor*float64(segundos))
+		if e.Desgaste >= 1 {
+			e.Estado = world.EntidadRota
+			events.Registrar(&m.Acontecimientos, events.Acontecimiento{
+				Tiempo:  m.TiempoSimulado + segundos,
+				Codigo:  events.MaquinaAveriada,
+				Sala:    e.SalaID,
+				Maquina: id,
+				Mensaje: "la máquina se avería por desgaste",
 			})
 		}
 	}

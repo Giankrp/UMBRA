@@ -10,14 +10,16 @@ import (
 // Vistas del mundo para GET /api/world (docs/API.md): el alambre se despega
 // de los tipos internos — si el modelo interno cambia, el contrato manda.
 type salaVista struct {
-	ID        string     `json:"id"`
-	Tipo      string     `json:"tipo"`
-	BBox      [4]float64 `json:"bbox"`
-	NivelAgua float64    `json:"nivelAgua"`
-	Humedad   float64    `json:"humedad"`
+	ID               string     `json:"id"`
+	Tipo             string     `json:"tipo"`
+	BBox             [4]float64 `json:"bbox"`
+	NivelAgua        float64    `json:"nivelAgua"`
+	Humedad          float64    `json:"humedad"`
+	DeterioroInicial float64    `json:"deterioroInicial"`
 }
 
 type maquinaVista struct {
+	Desgaste float64    `json:"desgaste"`
 	Estado   string     `json:"estado"`
 	ID       string     `json:"id"`
 	Posicion [3]float64 `json:"posicion"`
@@ -55,6 +57,7 @@ func vista(m *world.Mundo) respuestaMundo {
 		resp.Salas = append(resp.Salas, salaVista{
 			ID: s.ID, Tipo: s.Tipo, BBox: s.BBox,
 			NivelAgua: s.NivelAgua, Humedad: s.Humedad,
+			DeterioroInicial: s.DeterioroInicial,
 		})
 	}
 	for _, id := range m.IDsMaquinas() {
@@ -62,6 +65,7 @@ func vista(m *world.Mundo) respuestaMundo {
 		resp.Maquinas = append(resp.Maquinas, maquinaVista{
 			ID: e.ID, Tipo: e.Tipo, Sala: e.SalaID,
 			Posicion: e.Posicion, Yaw: e.Yaw, Estado: string(e.Estado),
+			Desgaste: e.Desgaste,
 		})
 	}
 	return resp

@@ -22,6 +22,7 @@ type Acontecimiento struct {
 const (
 	MaquinaEncendida = "maquina-encendida"
 	MaquinaApagada   = "maquina-apagada"
+	MaquinaAveriada  = "maquina-averiada"
 	SalaAnegada      = "sala-anegada"
 	SalaSecada       = "sala-secada"
 )
