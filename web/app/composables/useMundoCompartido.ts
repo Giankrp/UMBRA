@@ -5,6 +5,7 @@
 // FRONTEND.md: sin llamadas duplicadas; el estado del backend es la única
 // fuente, aquí no se calcula ninguna regla (ADR-0001).
 import type { AcontecimientoVista, MaquinaVista, MundoVista, SalaVista } from "~/composables/types";
+import { logger } from "~/utils/logger";
 
 interface ErrorApi {
   code?: string;
@@ -44,7 +45,7 @@ let enVuelo = false;
 const notificarError = (error: unknown): void => {
   // Motor caído: se refleja sin spamear la consola.
   errorMundo.value = error instanceof Error ? error.message : String(error);
-  console.warn(`[mundo] sondeo interrumpido: ${errorMundo.value}`);
+  logger.warn("sondeo interrumpido", { error: errorMundo.value });
 };
 
 const aplicarMundo = (m: MundoVista): void => {
@@ -113,7 +114,9 @@ export const useMundoCompartido = () => ({
       });
       if (!resp.ok) {
         // El error del motor es dato: se muestra su `message` canónico.
-        errorMundo.value = `en ${id}: ${await mensajeErrorApi(resp)}`;
+        const mensaje = await mensajeErrorApi(resp);
+        errorMundo.value = `en ${id}: ${mensaje}`;
+        logger.warn("acción rechazada", { error: mensaje, id });
         return;
       }
       // La acción devuelve la misma vista que GET /api/world: se aplica

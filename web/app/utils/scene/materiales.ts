@@ -3,6 +3,8 @@
 // evaluar WebGL en SSR; recibe la instancia THREE cargada en cliente.
 import type * as Tres from "three";
 
+import { logger } from "~/utils/logger";
+
 // Emisión del piloto según el estado que reporta el backend (la decisión de
 // intensidad es visual del frontend; el ESTADO es del motor). Una máquina
 // "encendida" sin corriente pierde el brillo: se ve la intención sin poder.
@@ -163,9 +165,9 @@ export const crearBancoMateriales = async (
         detail: `texturas no cargadas: ${error instanceof Error ? error.message : String(error)}`,
       }),
     );
-    console.warn(
-      `[SceneViewer] /textures/ no disponible (${error instanceof Error ? error.message : String(error)}); se conservan los materiales planos del GLB.`,
-    );
+    logger.warn("texturas no disponibles; se conservan los materiales planos del GLB", {
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 
   // Sustituye el material del GLB por su set PBR compartido conservando tinte,

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { logger } from "~/utils/logger";
+
 // Estado del motor reflejado desde el límite real: GET /api/health.
 // Regla de FRONTEND.md: la UI solo refleja el estado real y se degrada con
 // un mensaje claro si el motor no responde — nada de estados inventados.
@@ -17,8 +19,12 @@ onMounted(async () => {
     const resp = await fetch("/api/health", { signal: AbortSignal.timeout(2000) });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     estadoMotor.value = "conectado";
-  } catch {
+    logger.debug("motor conectado");
+  } catch (error) {
     estadoMotor.value = "no-disponible";
+    logger.warn("motor no disponible", {
+      error: error instanceof Error ? error.message : String(error),
+    });
   }
 });
 </script>

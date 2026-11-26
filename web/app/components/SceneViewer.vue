@@ -17,6 +17,7 @@ import { capaDeModulo, crearGestorModelos } from "~/utils/scene/modelos";
 import { crearBancoMateriales, intensidadDeEstado } from "~/utils/scene/materiales";
 import { mensajeErrorApi, useMundoCompartido } from "~/composables/useMundoCompartido";
 import { crearRigCamaras } from "~/utils/scene/camaras";
+import { logger } from "~/utils/logger";
 
 // El estado del mundo lo porta el composable compartido (un solo lazo de
 // sondeo para visor y panel): useMundoCompartido.
@@ -123,7 +124,7 @@ onMounted(async () => {
     scene.environment = entorno;
     pmrem.dispose();
   } catch {
-    console.warn("[SceneViewer] entorno IBL no disponible; se usan solo luces directas.");
+    logger.warn("entorno IBL no disponible; se usan solo luces directas");
   }
 
   const rigCamaras = crearRigCamaras(THREE, OrbitControls, {
@@ -244,12 +245,17 @@ onMounted(async () => {
       }
       grupoPlano = grupo;
       scene.add(grupo);
+      logger.info("plano cargado", {
+        entidades: plano.entidades?.length ?? 0,
+        habitaciones: plano.habitaciones?.length ?? 0,
+      });
       estadoPlano.value = "listo";
       // Mundo nuevo en el motor: que el lazo compartido lo lea ya, sin esperar
       // el próximo sondeo (y activará su reloj de tick si estaba parado).
       void activarMundo();
     } catch (error) {
       if (cancelled || mia !== generacion) return;
+      logger.error("no se pudo cargar el plano", error);
       estadoPlano.value = "error";
       mensajePlano.value = error instanceof Error ? error.message : String(error);
     }

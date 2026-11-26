@@ -3,6 +3,7 @@
 import type * as Tres from "three";
 import type { ColocacionPlano, EntidadPlano, HabitacionPlano } from "~/composables/types";
 import type { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { logger } from "~/utils/logger";
 
 // Respaldo por tipo de entidad: esta caja solo aparece si el GLB falla;
 // conserva el pivote de los módulos (base en y=0, ADR-0003).
@@ -129,7 +130,7 @@ export const crearGestorModelos = (
     } catch {
       const fabricaPrimitiva = primitivas[col.modulo];
       if (!fabricaPrimitiva) {
-        console.warn(`[SceneViewer] módulo sin fallback: ${col.modulo}`);
+        logger.warn("módulo sin fallback", { modulo: col.modulo });
         return null;
       }
       return fabricaPrimitiva();
