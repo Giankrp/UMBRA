@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"slices"
 
+	charmlog "charm.land/log/v2"
+
 	"github.com/Giankrp/umbra/engine/internal/generator"
 	"github.com/Giankrp/umbra/engine/internal/simulation"
 	"github.com/Giankrp/umbra/engine/internal/world"
@@ -96,12 +98,16 @@ func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
 
 	plano, err := generator.GenerarPlano(normalizada)
 	if err != nil {
+		charmlog.With("component", "api").Error("fallo de generación",
+			"error", err, "semilla", normalizada.Semilla, "habitaciones", normalizada.NumHabitaciones)
 		escribirError(w, http.StatusInternalServerError, "FALLO_GENERACION", err.Error(), "")
 		return
 	}
 
 	mundo, err := world.Nuevo(plano)
 	if err != nil {
+		charmlog.With("component", "api").Error("fallo al materializar el mundo",
+			"error", err, "semilla", normalizada.Semilla, "habitaciones", normalizada.NumHabitaciones)
 		escribirError(w, http.StatusInternalServerError, "FALLO_GENERACION", err.Error(), "")
 		return
 	}
@@ -110,6 +116,11 @@ func (m *motor) generar(w http.ResponseWriter, r *http.Request) {
 	m.activo = mundo
 	m.mu.Unlock()
 
+	charmlog.With("component", "api").Debug("mundo generado",
+		"semilla", normalizada.Semilla,
+		"habitaciones", len(plano.Habitaciones),
+		"entidades", len(plano.Entidades),
+	)
 	escribirJSON(w, http.StatusOK, plano)
 }
 

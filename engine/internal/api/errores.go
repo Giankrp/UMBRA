@@ -2,8 +2,9 @@ package api
 
 import (
 	"encoding/json"
-	"log"
 	"net/http"
+
+	charmlog "charm.land/log/v2"
 )
 
 // Los tipos detalleError y respuestaError forman el esquema canónico de
@@ -24,7 +25,7 @@ func escribirJSON(w http.ResponseWriter, status int, cuerpo any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(cuerpo); err != nil {
-		log.Printf("api: escribiendo respuesta: %v", err)
+		charmlog.With("component", "api").Error("escribiendo respuesta", "error", err)
 	}
 }
 
