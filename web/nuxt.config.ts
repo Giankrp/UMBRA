@@ -12,4 +12,12 @@ export default defineNuxtConfig({
     // (nada de reescrituras ocultas), para cualquier endpoint futuro.
     "/api/**": { proxy: "http://127.0.0.1:8080/api/**" },
   },
+  vite: {
+    build: {
+      // Three.js se importa dinámicamente solo en cliente (SceneViewer.vue);
+      // su núcleo WebGL supera el umbral por defecto de 500 kB aunque ya está
+      // separado del bundle inicial (169 kB).
+      chunkSizeWarningLimit: 800,
+    },
+  },
 });
