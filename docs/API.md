@@ -2,7 +2,7 @@
 
 ## Propósito y alcance
 
-Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: contrato vigente.** Están implementados `GET /api/health`, `POST /api/world/generate`, `GET /api/world`, `POST /api/world/tick` y `POST /api/entities/{id}/action`. `POST /api/world/reset` sigue aplazado: `generate` ya reemplaza el mundo activo. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
+Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, errores, concurrencia y semántica temporal. **Estado: contrato vigente.** Están implementados `GET /api/health`, `POST /api/world/generate`, `GET /api/world`, `POST /api/world/tick`, `POST /api/world/reset` y `POST /api/entities/{id}/action`. Reglas del motor: [SIMULATION.md](./SIMULATION.md); lado consumidor: [FRONTEND.md](./FRONTEND.md).
 
 ## General
 
@@ -19,7 +19,7 @@ Contrato entre el motor Go y el frontend: endpoints, esquemas, validación, erro
 | GET | `/api/world` | Estado actual del mundo — **implementado (v0: tiempo, salas con agua, máquinas con estado)** |
 | POST | `/api/world/tick` | Avanza la simulación un nº controlado de segundos simulados — **implementado (v0)** |
 | POST | `/api/entities/{id}/action` | Ejecuta una acción permitida sobre una entidad (p. ej., activar/desactivar bomba) — **implementado (v0: encender/apagar)** |
-| POST | `/api/world/reset` | Aplazado: `POST /api/world/generate` YA reemplaza el mundo activo; el endpoint separado no aporta nada mientras no exista persistencia |
+| POST | `/api/world/reset` | Reinicia la simulación al estado inicial (`t+0 s`) sobre el mismo plano, sin regenerar — **implementado (v0)** |
 
 Toda adición o cambio de contrato se refleja **antes** en este documento ([AGENTS.md](../AGENTS.md) §8).
 
@@ -99,8 +99,8 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
   "tiempoSimulado": 0,
   "corriente": false,
   "salas": [
-    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3, "humedad": 0.25, "deterioroInicial": 0.62 },
-    { "id": "h2", "tipo": "sala-de-bombas", "bbox": [8, 0, 4, 4], "nivelAgua": 1.0, "humedad": 0.75, "deterioroInicial": 0.41 }
+    { "id": "h1", "tipo": "sala-de-maquinas", "bbox": [0, 0, 8, 8], "nivelAgua": 0.3, "humedad": 0.25, "deterioroInicial": 0.62, "danios": ["humedad", "grietas"] },
+    { "id": "h2", "tipo": "sala-de-bombas", "bbox": [8, 0, 4, 4], "nivelAgua": 1.0, "humedad": 0.75, "deterioroInicial": 0.41, "danios": ["oxido"] }
   ],
   "maquinas": [
     { "id": "e1", "tipo": "generador", "sala": "h1", "posicion": [2.0, 0, 2.0], "yaw": 0, "estado": "rota", "desgaste": 1 },
@@ -127,6 +127,11 @@ Devuelve el estado autoritativo que el visor refleja (nunca reglas, nunca geomet
 ```json
 { "error": { "code": "TIEMPO_INVALIDO", "message": "segundos debe estar entre 1 y 300", "campo": "segundos" } }
 ```
+
+## POST `/api/world/reset` — reiniciar sin regenerar
+
+- Sin cuerpo obligatorio. Reconstruye el estado inicial sobre el **mismo plano activo** (`tiempoSimulado = 0`, agua/humedad iniciales, `desgaste = 0`, máquinas en su estado de arranque e historial vacío) sin volver a ejecutar el generador.
+- **200**: la misma vista que `GET /api/world` ya reiniciada. Sin mundo → `404 SIN_MUNDO`.
 
 ## POST `/api/entities/{id}/action` — accionar una máquina
 
@@ -155,8 +160,8 @@ Los mensajes son descriptivos y en español; por ejemplo, un tipo incorrecto en 
 
 ## Uso por el frontend
 
-- `generate` → el motor devuelve el **plano** y el frontend lo ensambla — la sincronización plano/mundo ya no existe como problema: ambos nacen del mismo generador ([ADR-0006](./decisions/0006-generacion-en-motor.md)). `reset` está aplazado.
-- `tick` / acciones → el frontend recibe estado + acontecimientos y actualiza lo visual sin recalcular reglas ([ADR-0001](./decisions/0001-go-authoritative-simulation.md)).
+- `generate` → el motor devuelve el **plano** y el frontend lo ensambla — la sincronización plano/mundo ya no existe como problema: ambos nacen del mismo generador ([ADR-0006](./decisions/0006-generacion-en-motor.md)).
+- `tick` / `reset` / acciones → el frontend recibe estado + acontecimientos y actualiza lo visual sin recalcular reglas ([ADR-0001](./decisions/0001-go-authoritative-simulation.md)).
 - `GET /api/world` → única fuente para paneles de sistemas, agua, estados de entidades e historial.
 
 Sin WebSockets en el MVP; si las actualizaciones frecuentes los justifican, se decide con documentación ([ARCHITECTURE.md](./ARCHITECTURE.md), decisión abierta 2).

@@ -14,7 +14,7 @@ UMBRA es una aplicación web interactiva para **generar, explorar y simular ento
 2. **Visualización 3D** — inspección del entorno en tiempo real desde el navegador.
 3. **Simulación ambiental** — el lugar evoluciona por averías, fugas, agua, humedad y fallos eléctricos.
 
-El contrato de generación permite ajustar tipo de instalación, nº de habitaciones, edad, deterioro, humedad y semilla sin necesitar Blender: los algoritmos combinan las piezas y configuran las condiciones iniciales (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). La barra v0 del visor expone semilla, nº de salas, deterioro y edad; los controles de tipo, humedad e inundación inicial quedan para una fase posterior de controles de usuario y, mientras tanto, están disponibles por API.
+El contrato de generación permite ajustar tipo de instalación, nº de habitaciones, edad, deterioro, humedad, inundación inicial y semilla sin necesitar Blender: los algoritmos combinan las piezas y configuran las condiciones iniciales (contrato: [PROCEDURAL-GENERATION.md](./PROCEDURAL-GENERATION.md)). La barra del visor expone semilla, nº de salas, deterioro, edad, humedad e inundación inicial (`agua`); `tipoInstalacion` es fijo (`"industrial"`) en el MVP.
 
 **Diferenciador:** el mundo no es una imagen estática — tiene **estructura, estado y evolución temporal**. Ejemplo: bomba sin electricidad con fuga activa → el agua se acumula, la humedad sube, se registran acontecimientos. El escenario responde a sus propias condiciones.
 
@@ -50,9 +50,9 @@ Motor de videojuegos completo · sustituto de Blender · simulador de fluidos ex
 - [x] Historial de acontecimientos.
 - [x] Pruebas para las reglas principales.
 - [x] Instrucciones de instalación y ejecución.
-- [ ] Demo presentable a terceros (vídeo local listo; falta URL pública).
+- [x] Demo presentable a terceros (`just demo`, `Dockerfile` multi-stage y vídeo local `video/umbra-presentacion.mp4` listos; la URL de hosting externo se añadirá al publicar).
 
-**Estado 2026-11-22:** MVP funcional; la demo pública es el único punto pendiente de esta lista. La Fase 6 mantiene la optimización de assets como trabajo de pulido; las averías por desgaste ya están integradas (simulación v0.3).
+**Estado 2026-12-11:** MVP completo y verificable localmente (`just demo` o `docker build -t umbra . && docker run --rm -p 3000:3000 umbra`).
 
 Ni exactitud física ni cientos de modelos para cumplirlo. Ejecución por fases: [ROADMAP.md](./ROADMAP.md).
 

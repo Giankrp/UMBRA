@@ -8,13 +8,13 @@ UMBRA construye una instalación industrial a partir de una semilla, la ensambla
 
 ## Estado
 
-MVP funcional. **Fase 5 cerrada**; **Fase 6 (pulido y publicación) en curso**: quedan la optimización de assets y la demo pública.
+MVP completo (Fases 1–6 cerradas).
 
 - **Generación determinista**: misma semilla + misma versión → mismo plano; los invariantes se validan antes de servir la escena. El plano incluye `deterioroInicial` y `danios` por sala, generados por el PRNG.
-- **Simulación autoritativa**: Go decide fugas, agua, bombeo, corriente, humedad y averías por desgaste; el frontend solo refleja el estado.
-- **Visor 3D**: Nuxt + Three.js, cámara órbita/planta/sala/entidad, modo construir, agua y pilotos en vivo.
-- **Assets**: kit modular exportado desde Blender, texturas CC0 compartidas y AO horneado en `COLOR_0`.
-- **Documentación**: visión, contratos, ADRs y convenciones en [`docs/`](docs/).
+- **Simulación autoritativa**: Go decide fugas, agua, bombeo, corriente, humedad, averías por desgaste (`v0.3`) y reinicio sin regenerar; el frontend solo refleja el estado.
+- **Visor 3D**: Nuxt + Three.js, cámara órbita/planta/sala/entidad, modo construir, agua y pilotos en vivo, controles de semilla/salas/deterioro/edad/humedad/agua y panel de sistemas con desgaste y chips de daños.
+- **Assets optimizados**: kit modular exportado desde Blender (5,98 MB entre los 15 `.glb`), texturas CC0 compartidas (3,15 MB en total) y AO horneado en `COLOR_0`.
+- **Documentación y despliegue**: visión, contratos, ADRs y convenciones en [`docs/`](docs/); arranque reproducible con `just demo` o `Dockerfile`.
 
 Limitaciones: un mundo activo en memoria por instancia, sin autenticación ni persistencia; no es un motor de juego, un CAD ni un simulador de fluidos exacto. La demo pública aún no está desplegada.
 
@@ -80,6 +80,14 @@ just web-dev
 ```
 
 Abre <http://localhost:3000>. El visor reenvía `/api/**` al motor en `127.0.0.1:8080`; no hay `.env` ni base de datos.
+
+Para levantar la demo de producción en un solo comando (o con Docker):
+
+```bash
+just demo
+# o bien:
+docker build -t umbra . && docker run --rm -p 3000:3000 umbra
+```
 
 Comprobación rápida:
 
