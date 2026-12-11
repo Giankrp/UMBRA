@@ -1,0 +1,11 @@
+.git
+.github
+.agents
+node_modules
+web/node_modules
+web/.nuxt
+web/.output
+engine/bin
+video
+assets/blender
+*.txt

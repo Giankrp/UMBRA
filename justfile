@@ -72,6 +72,15 @@ web-fmt-check:
 # check — comprobaciones rápidas: formato+vet+tests del motor y lint+formato de la web.
 check: engine-lint engine-test web-lint web-fmt-check
 
+# demo — compila producción (motor + web) y arranca ambos en http://localhost:3000.
+demo: engine-build web-build
+	#!/usr/bin/env bash
+	set -euo pipefail
+	./engine/bin/umbra -addr 127.0.0.1:8080 &
+	pid=$!
+	trap 'kill "$pid" 2>/dev/null || true' EXIT INT TERM
+	PORT=3000 node web/.output/server/index.mjs
+
 # ---- Assets (Blender → GLB) ----
 
 # assets-export [nombre|all] — exporta cada .blend a .glb, lo valida contra
