@@ -40,6 +40,8 @@ const deterioro = ref(0.65);
 // Años de la instalación (0–100): segunda mitad del factor de deterioro
 // visual — 0.6·deterioro + 0.4·edad/100 (FRONTEND.md).
 const edad = ref(0);
+const humedadInicial = ref(0);
+const inundacionInicial = ref(0);
 const estadoPlano = ref<"listo" | "cargando" | "error">("cargando");
 const mensajePlano = ref("");
 let llamarRegenerar: (() => void) | null = null;
@@ -165,6 +167,8 @@ onMounted(async () => {
         body: JSON.stringify({
           deterioro: deterioro.value,
           edad: edad.value,
+          humedad: humedadInicial.value,
+          inundacionInicial: inundacionInicial.value,
           numHabitaciones: numSalas.value,
           semilla: semilla.value,
         }),
@@ -402,6 +406,24 @@ onBeforeUnmount(() => {
       <input id="deterioro" v-model.number="deterioro" type="number" min="0" max="1" step="0.05" />
       <label for="edad">edad</label>
       <input id="edad" v-model.number="edad" type="number" min="0" max="100" step="1" />
+      <label for="humedad">humedad</label>
+      <input
+        id="humedad"
+        v-model.number="humedadInicial"
+        type="number"
+        min="0"
+        max="1"
+        step="0.05"
+      />
+      <label for="agua">agua</label>
+      <input
+        id="agua"
+        v-model.number="inundacionInicial"
+        type="number"
+        min="0"
+        max="1"
+        step="0.05"
+      />
       <label for="ritmo">ritmo</label>
       <select id="ritmo" v-model.number="velocidad">
         <option :value="0.5">lento</option>
