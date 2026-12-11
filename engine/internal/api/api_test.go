@@ -738,3 +738,42 @@ func TestAcontecimientosEnVista(t *testing.T) {
 		t.Errorf("evento de acción: %+v", ultimo)
 	}
 }
+
+func TestResetSinMundoYConMundo(t *testing.T) {
+	srv := httptest.NewServer(New())
+	defer srv.Close()
+
+	if code, v := post(t, srv.URL+"/api/world/reset", ""); code != http.StatusNotFound || codigoError(v) != "SIN_MUNDO" {
+		t.Fatalf("reset sin mundo: got %d %v, want 404 SIN_MUNDO", code, v)
+	}
+
+	postGenerar(t, srv.URL, `{"numHabitaciones":3,"semilla":42,"deterioro":0.8,"edad":50,"humedad":0.2,"inundacionInicial":0.1}`)
+	inicial := getMundo(t, srv.URL)
+
+	for _, mq := range inicial.Maquinas {
+		if mq.Tipo == "generador" || mq.Tipo == "bomba" {
+			post(t, srv.URL+"/api/entities/"+mq.ID+"/action", `{"accion":"encender"}`)
+		}
+	}
+	post(t, srv.URL+"/api/world/tick", `{"segundos":120}`)
+	mutado := getMundo(t, srv.URL)
+	if mutado.TiempoSimulado == 0 || len(mutado.Acontecimientos) == 0 {
+		t.Fatalf("el mundo debería haber avanzado antes del reset: %+v", mutado)
+	}
+
+	resp, err := http.Post(srv.URL+"/api/world/reset", "application/json", strings.NewReader(""))
+	if err != nil {
+		t.Fatalf("POST /api/world/reset: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("reset status: got %d, want 200", resp.StatusCode)
+	}
+	var reiniciado respuestaMundo
+	if err := json.NewDecoder(resp.Body).Decode(&reiniciado); err != nil {
+		t.Fatalf("decodificando reset: %v", err)
+	}
+	if !reflect.DeepEqual(reiniciado, inicial) {
+		t.Errorf("reset no restauró exactamente el estado inicial:\ngot:  %+v\nwant: %+v", reiniciado, inicial)
+	}
+}

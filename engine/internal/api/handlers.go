@@ -180,6 +180,32 @@ func (m *motor) estado(w http.ResponseWriter, _ *http.Request) {
 	escribirJSON(w, http.StatusOK, vista(m.activo))
 }
 
+// reiniciar devuelve el mundo activo a su estado inicial sobre el MISMO plano
+// (POST /api/world/reset, docs/API.md): tiempoSimulado = 0, agua/humedad de
+// partida, máquinas con su estado de arranque, desgaste = 0 e historial vacío,
+// sin volver a ejecutar el generador.
+func (m *motor) reiniciar(w http.ResponseWriter, _ *http.Request) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.activo == nil {
+		escribirError(w, http.StatusNotFound, "SIN_MUNDO",
+			"No hay mundo activo: genera primero con POST /api/world/generate", "")
+		return
+	}
+	nuevo, err := world.Nuevo(m.activo.Plano)
+	if err != nil {
+		charmlog.With("component", "api").Error("fallo al reiniciar el mundo", "error", err)
+		escribirError(w, http.StatusInternalServerError, "FALLO_SIMULACION", err.Error(), "")
+		return
+	}
+	m.activo = nuevo
+	charmlog.With("component", "api").Debug("mundo reiniciado",
+		"semilla", nuevo.Plano.Config.Semilla,
+		"habitaciones", len(nuevo.Plano.Habitaciones),
+	)
+	escribirJSON(w, http.StatusOK, vista(m.activo))
+}
+
 // requestTick y requestAccion: cuerpos de los endpoints de simulación.
 type requestTick struct {
 	Segundos int64 `json:"segundos"`

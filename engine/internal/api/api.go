@@ -38,6 +38,7 @@ func New() http.Handler {
 	mux.HandleFunc("POST /api/world/generate", m.generar)
 	mux.HandleFunc("GET /api/world", m.estado)
 	mux.HandleFunc("POST /api/world/tick", m.tick)
+	mux.HandleFunc("POST /api/world/reset", m.reiniciar)
 	mux.HandleFunc("POST /api/entities/{id}/action", m.accionEntidad)
 	return conRegistro(mux)
 }
