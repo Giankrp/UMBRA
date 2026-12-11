@@ -39,6 +39,7 @@ type Sala struct {
 	NivelAgua        float64
 	Humedad          float64
 	DeterioroInicial float64
+	Danios           []string
 }
 
 // Maquina entidad colocada con su estado lógico. Referencia a la sala por ID
@@ -104,6 +105,7 @@ func Nuevo(p generator.Plano) (*Mundo, error) {
 			NivelAgua:        nivelAgua,
 			Humedad:          p.Config.Humedad,
 			DeterioroInicial: h.DeterioroInicial,
+			Danios:           append(make([]string, 0, len(h.Danios)), h.Danios...),
 		}
 	}
 	for _, e := range p.Entidades {

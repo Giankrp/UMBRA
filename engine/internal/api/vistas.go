@@ -16,6 +16,7 @@ type salaVista struct {
 	NivelAgua        float64    `json:"nivelAgua"`
 	Humedad          float64    `json:"humedad"`
 	DeterioroInicial float64    `json:"deterioroInicial"`
+	Danios           []string   `json:"danios"`
 }
 
 type maquinaVista struct {
@@ -58,6 +59,7 @@ func vista(m *world.Mundo) respuestaMundo {
 			ID: s.ID, Tipo: s.Tipo, BBox: s.BBox,
 			NivelAgua: s.NivelAgua, Humedad: s.Humedad,
 			DeterioroInicial: s.DeterioroInicial,
+			Danios:           append(make([]string, 0, len(s.Danios)), s.Danios...),
 		})
 	}
 	for _, id := range m.IDsMaquinas() {
