@@ -17,6 +17,7 @@ const {
   fugas,
   maquinas,
   pausado,
+  reiniciar,
   salas,
   tiempoSimulado,
 } = useMundoCompartido();
@@ -85,6 +86,13 @@ const claseEvento = (codigo: string): string => {
       >
         ⏭ paso
       </button>
+      <button
+        type="button"
+        title="reiniciar simulación sin regenerar el edificio"
+        @click="reiniciar"
+      >
+        ↺ reiniciar
+      </button>
       <span class="sys-modo" :data-pausa="pausado">
         {{ pausado ? "reloj en pausa" : "reloj en marcha" }}
       </span>
@@ -94,21 +102,26 @@ const claseEvento = (codigo: string): string => {
       <section>
         <h3>agua / humedad por sala</h3>
         <ul class="sys-salas">
-          <li v-for="s in salas" :key="s.id">
-            <span class="sys-id">{{ nombre(s.id) }}</span>
-            <span class="sys-barra" role="presentation">
-              <span class="sys-nivel" :style="{ width: `${Math.round(s.nivelAgua * 100)}%` }" />
-            </span>
-            <span class="sys-num">{{ Math.round(s.nivelAgua * 100) }}%</span>
-            <span class="sys-hum" :title="`humedad ${Math.round((s.humedad ?? 0) * 100)}%`">
-              h{{ Math.round((s.humedad ?? 0) * 100) }}%
-            </span>
-            <span
-              class="sys-det"
-              :title="`deterioro inicial ${Math.round((s.deterioroInicial ?? 0) * 100)}%`"
-            >
-              d{{ Math.round((s.deterioroInicial ?? 0) * 100) }}%
-            </span>
+          <li v-for="s in salas" :key="s.id" class="sys-sala-item">
+            <div class="sys-sala-row">
+              <span class="sys-id">{{ nombre(s.id) }}</span>
+              <span class="sys-barra" role="presentation">
+                <span class="sys-nivel" :style="{ width: `${Math.round(s.nivelAgua * 100)}%` }" />
+              </span>
+              <span class="sys-num">{{ Math.round(s.nivelAgua * 100) }}%</span>
+              <span class="sys-hum" :title="`humedad ${Math.round((s.humedad ?? 0) * 100)}%`">
+                h{{ Math.round((s.humedad ?? 0) * 100) }}%
+              </span>
+              <span
+                class="sys-det"
+                :title="`deterioro inicial ${Math.round((s.deterioroInicial ?? 0) * 100)}%`"
+              >
+                d{{ Math.round((s.deterioroInicial ?? 0) * 100) }}%
+              </span>
+            </div>
+            <div v-if="s.danios && s.danios.length > 0" class="sys-danios">
+              <span v-for="d in s.danios" :key="d" class="sys-chip">{{ d }}</span>
+            </div>
           </li>
         </ul>
       </section>
@@ -272,11 +285,29 @@ const claseEvento = (codigo: string): string => {
   display: grid;
   gap: 0.25rem;
 }
-.sys-salas li,
+.sys-sala-item {
+  display: grid;
+  gap: 0.15rem;
+}
+.sys-sala-row,
 .sys-maq li {
   display: flex;
   align-items: center;
   gap: 0.45rem;
+}
+.sys-danios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding-left: 2.05rem;
+}
+.sys-chip {
+  padding: 0.04rem 0.35rem;
+  background: #141a22;
+  border: 1px solid #2c3540;
+  border-radius: 0.25rem;
+  color: #9a8f6a;
+  font-size: 0.65rem;
 }
 .sys-id {
   font-family: ui-monospace, monospace;

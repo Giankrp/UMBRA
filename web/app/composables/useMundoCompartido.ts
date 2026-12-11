@@ -160,6 +160,20 @@ export const useMundoCompartido = () => ({
   ),
   maquinas,
   pausado,
+  reiniciar: async () => {
+    if (enVuelo) return;
+    enVuelo = true;
+    try {
+      const resp = await fetch("/api/world/reset", { method: "POST" });
+      if (!resp.ok) throw new Error(await mensajeErrorApi(resp));
+      aplicarMundo((await resp.json()) as MundoVista);
+      logger.info("mundo reiniciado");
+    } catch (error) {
+      notificarError(error);
+    } finally {
+      enVuelo = false;
+    }
+  },
   salas,
   tiempoSimulado,
 });

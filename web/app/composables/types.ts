@@ -2,6 +2,7 @@
 // panel. El contrato vive en el backend — aquí solo la forma de leerlo.
 
 export interface SalaVista {
+  danios?: string[]; // opcional: daños estáticos de partida por sala
   deterioroInicial?: number; // opcional: un motor anterior a v0.3 no lo envía
   humedad?: number; // opcional: un motor anterior a v0.2 no la envía
   id: string;
